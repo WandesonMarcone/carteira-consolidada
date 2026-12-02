@@ -3,7 +3,7 @@ const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"});
 const fmt = new Intl.NumberFormat("pt-BR",{maximumFractionDigits:4});
-const titles = {dashboard:"Visão geral",carteira:"Minha carteira",patrimonio:"Patrimônio",rentabilidade:"Rentabilidade",proventos:"Proventos",transacoes:"Transações",composicao:"Composição",metodologias:"Metodologias para ações",mercado:"Mercado",ativo:"Análise do ativo"};
+const titles = {dashboard:"Visão geral",carteira:"Minha carteira",patrimonio:"Patrimônio",rentabilidade:"Rentabilidade",transacoes:"Transações",composicao:"Composição",metodologias:"Metodologias para ações",mercado:"Mercado",ativo:"Análise do ativo"};
 // Escopo acordado para valuation de ações; evita expor metodologias não solicitadas.
 const methods = {GRAHAM:"Graham",BAZIN:"Bazin",GORDON_DDM:"Gordon",LUCRO_PROJETADO:"Projeção de lucros",PETER_LYNCH_PEG:"Peter Lynch",MULTIPLOS_PARES:"Múltiplos do setor"};
 const visibleMethods = new Set(Object.keys(methods));
@@ -14,7 +14,7 @@ function route(){
   document.querySelectorAll("[data-screen]").forEach(el=>el.hidden=el.dataset.screen!==page);
   document.querySelectorAll("[data-page]").forEach(el=>{if(el.dataset.page===page)el.setAttribute("aria-current","page");else el.removeAttribute("aria-current");});
   const active=actions?.getActiveAsset?.();$("#welcome-title").textContent=page==="ativo"&&active?active.ticker+" • "+(active.name||active.asset_type):titles[page];
-  const group=["carteira","patrimonio","rentabilidade","proventos","transacoes","composicao","ativo"].includes(page)?"carteira":page;
+  const group=["carteira","patrimonio","rentabilidade","transacoes","composicao","ativo"].includes(page)?"carteira":page;
   document.querySelectorAll("[data-nav]").forEach(el=>el.classList.toggle("selected",el.dataset.nav===group));
   if(page==="mercado"&&actions?.getUser()&&!catalogLoaded)loadCatalog();
   $("#new-position").hidden=!(page==="dashboard"||page==="carteira");$("#portfolio-performance").hidden=page==="rentabilidade"||page==="ativo";
@@ -30,14 +30,7 @@ export function renderWorkspace({positions,transactions,quotes,types,positionVal
   const list=Object.entries(groups).sort((a,b)=>b[1]-a[1]), total=list.reduce((s,x)=>s+x[1],0);
   const note='<p class="data-note">Estimativa: '+Object.keys(quotes).length+' de '+positions.length+' posições com cotação. Sem cotação, utiliza preço médio.</p>';
   $("#dash-allocation").innerHTML=donut(list,total)+note; $("#full-allocation").innerHTML=bars(list,total)+note;
-  const income=transactions.filter(t=>t.operation==="dividend"); const months={};for(const t of income){const key=t.traded_at.slice(0,7);months[key]=(months[key]||0)+transactionTotal(t);}
-  const limit=new Date();limit.setFullYear(limit.getFullYear()-1);const cutoff=limit.toISOString().slice(0,10);
-  $("#dash-income-total").textContent=money.format(income.filter(t=>t.traded_at>=cutoff&&t.traded_at<=new Date().toISOString().slice(0,10)).reduce((s,t)=>s+transactionTotal(t),0));
   $("#dash-transactions").innerHTML=table(["Ativo","Operação","Valor"],transactions.slice().reverse().slice(0,5).map(t=>[t.ticker,operationName(t.operation),money.format(transactionTotal(t))]));
-  const monthly=Object.entries(months).sort((a,b)=>a[0].localeCompare(b[0]));const sum=income.reduce((s,t)=>s+transactionTotal(t),0);
-  $("#dash-income").innerHTML='<strong class="hero-value">'+money.format(sum)+'</strong><p>Total registrado em todos os períodos</p>'+bars(monthly.slice(-6),sum);
-  $("#income-chart").innerHTML=bars(monthly.slice(-12),sum);
-  $("#income-table").innerHTML=table(["Data","Ativo","Valor recebido"],income.slice().reverse().map(t=>[t.traded_at,t.ticker,money.format(transactionTotal(t))]));
   $("#transaction-table").innerHTML=table(["Data","Ativo","Operação","Quantidade","Valor"],transactions.slice().reverse().map(t=>[t.traded_at,t.ticker,operationName(t.operation),t.quantity??"—",money.format(transactionTotal(t))]));
 }
 function donut(items,total){
@@ -152,4 +145,4 @@ export function setupWorkspace(opts){
   $("#position-search").oninput=opts.render;$("#position-filter").onchange=opts.render;$("#method-search").onsubmit=searchMethods;$("#market-refresh").onclick=market;
   document.querySelectorAll(".history-trigger").forEach(button=>button.onclick=async()=>{button.disabled=true;button.textContent="Consultando…";await opts.openPerformance();button.disabled=false;button.textContent="Atualizar gráfico";});
 }
-export function resetWorkspace(){revision++;catalogRevision++;catalogLoaded=false;catalogRows=[];catalogPage=1;$("#catalog-list").replaceChildren();$("#catalog-status").textContent="";$("#profile-email").textContent="";for(const id of ["dash-return","dash-wealth","dash-history-status","dash-income-total","dash-transactions","method-cards","method-quote","method-facts","method-status","market-overview","wealth-inline","wealth-status","return-status","twr-inline","xirr-inline","dash-allocation","full-allocation","dash-income","income-chart","income-table","transaction-table","positions-list","transactions-list"])$("#"+id)?.replaceChildren();document.querySelectorAll("dialog[open]").forEach(d=>d.close());location.hash="dashboard";}
+export function resetWorkspace(){revision++;catalogRevision++;catalogLoaded=false;catalogRows=[];catalogPage=1;$("#catalog-list").replaceChildren();$("#catalog-status").textContent="";$("#profile-email").textContent="";for(const id of ["dash-return","dash-wealth","dash-history-status","dash-transactions","method-cards","method-quote","method-facts","method-status","market-overview","wealth-inline","wealth-status","return-status","twr-inline","xirr-inline","dash-allocation","full-allocation","transaction-table","positions-list","transactions-list"])$("#"+id)?.replaceChildren();document.querySelectorAll("dialog[open]").forEach(d=>d.close());location.hash="dashboard";}
