@@ -36,13 +36,13 @@ class WorkspaceTest(unittest.TestCase):
 
     def test_frontend_assets_use_cache_version(self):
         html = (ROOT / "index.html").read_text()
-        self.assertIn('./assets/app.js?v=20261126-1', html)
-        self.assertIn('./assets/professional.css?v=20261126-1', html)
+        self.assertRegex(html, r'"\./assets/app\.js\?v=\d{8}-\d+"')
+        self.assertRegex(html, r'"\./assets/professional\.css\?v=\d{8}-\d+"')
 
     def test_theme_switch(self):
         self.assertIn("theme-toggle", self.page.ids)
         html = (ROOT / "index.html").read_text()
-        self.assertIn('src="./assets/theme.js?v=20261126-1"', html)
+        self.assertRegex(html, r'src="\./assets/theme\.js\?v=\d{8}-\d+"')
         css = (ROOT / "assets/styles.css").read_text()
         self.assertIn('[data-theme="light"]', css)
 
