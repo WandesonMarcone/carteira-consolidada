@@ -37,3 +37,11 @@ input,select{border:1px solid var(--line);border-radius:9px;background:var(--car
 .metric-help:hover+.metric-help-text,.metric-help:focus-visible+.metric-help-text{opacity:1;visibility:visible}
 #asset-history-status:not(:empty){margin:4px 0 0;font-size:12px}
 @media(max-width:899px){.desktop-nav{display:none}.metric-help-text{left:auto;right:0}}
+
+.catalog-row .asset-logo.badge-fii,.asset-identity .asset-logo.badge-fii{background:#1763ad;color:#fff;border:1px solid #83b9e8;font-size:10px;letter-spacing:-.025em;font-weight:800}
+.asset-logo.badge-stock{background:#e8efe9;color:#20533c}.asset-logo.badge-etf{background:#dce8f8;color:#254e87}.asset-logo.badge-bdr{background:#eae2f5;color:#61418b}.asset-logo.badge-crypto{background:#fbebd1;color:#815019}
+.asset-logo img{object-fit:contain}
+.fii-filters{display:flex;gap:10px;flex-wrap:wrap}.fii-filters select{min-width:170px}
+.chart{position:relative}.chart-marker{cursor:crosshair}.chart-marker:hover,.chart-marker:focus{fill:var(--chart-accent);stroke:var(--card);stroke-width:3;outline:none}
+.chart-hover{position:absolute;z-index:5;width:max-content;max-width:calc(100% - 12px);padding:7px 10px;border-radius:8px;background:#183b2c;color:#fff;font-size:12px;font-weight:700;box-shadow:0 8px 20px #091d1466;pointer-events:none;white-space:nowrap}
+.chart-hover[hidden]{display:none}
