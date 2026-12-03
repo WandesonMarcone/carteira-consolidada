@@ -138,6 +138,8 @@ function setupCatalog(){
   $("#wallet-menu").querySelectorAll("a").forEach(a=>a.onclick=()=>$("#nav-sheet").close());
   $("#profile-open").onclick=()=>{$("#nav-sheet").close();$("#profile-email").textContent=actions.getUser()?.email||"";$("#profile-dialog").showModal();};
   $("#sheet-logout").onclick=()=>{$("#nav-sheet").close();actions.logout();};
+  $("[data-desktop-profile]").onclick=()=>{$("#profile-email").textContent=actions.getUser()?.email||"";$("#profile-dialog").showModal();};
+  $("[data-desktop-logout]").onclick=()=>actions.logout();
 }
 
 export function setupWorkspace(opts){
