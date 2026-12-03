@@ -83,11 +83,23 @@ class WorkspaceTest(unittest.TestCase):
         self.assertIn('PL:"Preço/Lucro"', code)
 
     def test_lazy_asset_sections(self):
-        for name in ["asset-price-chart","asset-wealth-chart","asset-events-panel","catalog-retry"]:
+        for name in ["asset-price-chart","asset-wealth-chart","asset-history-status","catalog-retry"]:
             self.assertIn(name, self.page.ids)
         html = (ROOT / "index.html").read_text()
+        self.assertNotIn('id="asset-events-panel"', html)
         self.assertNotIn('id="asset-dialog"', html)
         self.assertNotIn('id="performance-dialog"', html)
+
+    def test_desktop_submenus_and_indicator_help(self):
+        html = (ROOT / "index.html").read_text()
+        css = (ROOT / "assets/professional.css").read_text()
+        code = (ROOT / "assets/app.js").read_text()
+        self.assertIn('class="nav-flyout" aria-label="Opções da carteira"', html)
+        self.assertIn('class="nav-flyout" aria-label="Mais opções"', html)
+        self.assertIn('.nav-group:hover>.nav-flyout', css)
+        self.assertIn('.nav-group:focus-within>.nav-flyout', css)
+        self.assertIn('aria-describedby="${id}"', code)
+        self.assertIn('Histórico disponível somente até ', code)
 
     def test_performance_requests_are_batched(self):
         code = (ROOT / "assets/app.js").read_text()
