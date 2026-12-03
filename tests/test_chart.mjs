@@ -1,0 +1,15 @@
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+const source=readFileSync(new URL('../assets/app.js',import.meta.url),'utf8');
+const start=source.indexOf('function svgChart('),end=source.indexOf('function showChartPoint(',start);
+assert(start>=0&&end>start);
+const context={money:new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}),pointDate:p=>p.date,displayDate:d=>d,escape:s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')};
+vm.createContext(context);vm.runInContext(source.slice(start,end),context);
+const html=context.svgChart([{date:'2026-11-30',price:38.16},{date:'2026-12-01',price:36.81},{date:'2026-12-02',price:36.65}],'price','BBSE3');
+assert.equal((html.match(/class="chart-marker"/g)||[]).length,3);
+assert(html.includes('data-date="2026-12-02"')&&html.includes('36,65'));
+const y=[...html.matchAll(/class="chart-marker" cx="[^"]+" cy="([^"]+)"/g)].map(x=>Number(x[1]));
+assert(y[0]<y[1]&&y[1]<y[2],`A queda deve mover o ponto para baixo: ${y}`);
+assert(context.svgChart([],'price','vazio').includes('Não há histórico'));
+console.log('Gráfico: datas, valores, direção e vazio verificados.');
