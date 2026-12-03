@@ -79,7 +79,7 @@ class WorkspaceTest(unittest.TestCase):
     def test_asset_indicator_labels_are_human_readable(self):
         code = (ROOT / "assets/app.js").read_text()
         self.assertIn('DY:"Dividend Yield"', code)
-        self.assertIn('MONTHLY_DIVIDEND:"Provento mensal"', code)
+        self.assertIn('MONTHLY_DIVIDEND:"Rendimento por cota"', code)
         self.assertIn('PL:"Preço/Lucro"', code)
 
     def test_lazy_asset_sections(self):
