@@ -46,6 +46,25 @@ class WorkspaceTest(unittest.TestCase):
         css = (ROOT / "assets/styles.css").read_text()
         self.assertIn('[data-theme="light"]', css)
 
+    def test_mobile_app_shell_prevents_distant_zoom(self):
+        html = (ROOT / "index.html").read_text()
+        css = (ROOT / "assets/mobile-app.css").read_text()
+        self.assertIn("width=device-width,initial-scale=1,minimum-scale=1,viewport-fit=cover", html)
+        self.assertIn('rel="manifest" href="./manifest.webmanifest"', html)
+        self.assertIn("assets/mobile-app.css", html)
+        self.assertIn("font-size:16px", css)
+        self.assertIn("overflow-x:clip", css)
+        self.assertIn("@media(max-width:899px)", css)
+        self.assertIn("@media(display-mode:standalone)", css)
+
+    def test_pwa_files_are_registered(self):
+        html = (ROOT / "index.html").read_text()
+        manifest = (ROOT / "manifest.webmanifest").read_text()
+        worker = (ROOT / "sw.js").read_text()
+        self.assertIn("assets/pwa.js", html)
+        self.assertIn('"display":"standalone"', manifest)
+        self.assertIn('const CACHE="carteira-shell-', worker)
+
     def test_approved_layout(self):
         html = (ROOT / "index.html").read_text()
         self.assertIn('class="desktop-nav"', html)
