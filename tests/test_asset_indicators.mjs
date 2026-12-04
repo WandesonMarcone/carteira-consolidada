@@ -22,6 +22,10 @@ assert(node.innerHTML.includes('Lucro por ação')&&node.innerHTML.includes('202
 context.assetIndicators({asset_type:'fii'},{indicators:{DY:null,PL:null,VPA:9.5,MONTHLY_DIVIDEND:null}});
 assert(node.innerHTML.includes('Valor patrimonial por cota'));
 assert(!node.innerHTML.includes('Preço/Lucro')&&!node.innerHTML.includes('N/D')&&!node.innerHTML.includes('Ações do ticker'));
+context.assetIndicators({asset_type:'fii'},{indicators:{DY:0.0979}});
+assert(node.innerHTML.includes('9,79%'), 'DY de FII é armazenado como fração');
+context.assetIndicators({asset_type:'stock'},{indicators:{DY:9.79}});
+assert(node.innerHTML.includes('9,79%'), 'DY de ação já é armazenado em pontos percentuais');
 context.assetIndicators({asset_type:'stock'},{indicators:{PL:8.1},share_capital:{company_shares:1941400000,reference_date:'2026-09-30'}});
 assert(node.innerHTML.includes('1.941.400.000')&&node.innerHTML.includes('Ações do ticker'));
 context.assetIndicators({asset_type:'etf'},{indicators:{VARIATION:1.2,VOLUME:240000}});

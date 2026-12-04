@@ -33,7 +33,7 @@ function logoDevFallback(ticker,assetType){if(!logoDevToken||assetType==="fii"||
 function chooseLogoRow(rows){const valid=rows.filter(row=>!/(negativo|falha|invalido|pendente)/i.test(String(row.status||""))&&((row.verified_public&&row.public_image_url)||row.logo_url));const row=valid.sort((a,b)=>(logoSourcePriority[a.fonte]??9)-(logoSourcePriority[b.fonte]??9))[0]||null;if(row?.verified_public&&row.public_image_url)return {...row,logo_url:row.public_image_url};return row;}
 async function neonLogos(tickers=[]){const wanted=[...new Set(tickers.filter(Boolean).map(t=>String(t).toUpperCase()).filter(t=>!neonLogoCache.has(t)))];if(wanted.length){let rows=[];try{rows=await neonRows("logos",{select:"ticker,logo_url,fonte,status,public_image_url,verified_public",ticker:`in.(${wanted.join(",")})`,limit:1000});}catch{ /* Uma falha de imagem não deve derrubar o catálogo. */ }const byTicker=new Map();for(const row of rows){const key=String(row.ticker||"").toUpperCase();if(!key)continue;if(!byTicker.has(key))byTicker.set(key,[]);byTicker.get(key).push(row);}for(const key of wanted)neonLogoCache.set(key,chooseLogoRow(byTicker.get(key)||[]));}return tickers.map(t=>localDriveLogo(t)||neonLogoCache.get(String(t).toUpperCase())?.logo_url||null);}
 const fiiTaxonomy={"CRI":["Papel","Recebíveis (CRI)"],"Logística":["Tijolo","Logística"],"Shoppings":["Tijolo","Shopping"],"Renda Urbana":["Tijolo","Renda urbana"],"Misto":["Multissegmento","Misto"],"Multicategoria":["Multissegmento","Multicategoria"]};
-function classifyFii(row){if(neonAssetType(row.asset_type)!=="fii")return row;const [family,segment]=fiiTaxonomy[row.setor]||["Em revisão",""];return {...row,family,segment,classification_status:family==="Em revisão"?"Pendente de relatório":"Classificado no catálogo"};}
+function classifyFii(row){if(neonAssetType(row.asset_type)!=="fii")return row;const [family,segment]=fiiTaxonomy[row.setor]||["Em revisão",""];return {...row,family:row.family||family,segment:row.segment||segment,classification_status:"Classificação preliminar do catálogo"};}
 function badgeText(p){return p.asset_type==="fii"?p.ticker:String(p.ticker||"").slice(0,2);}
 function stockValuationIndicators(rows,price,quote={}){
   const annual=(rows||[]).filter(row=>["ANUAL","DFP"].includes(String(row.periodicidade).toUpperCase())&&row.valor!=null&&Number.isFinite(Number(row.valor))).sort((a,b)=>String(b.periodo_fim).localeCompare(String(a.periodo_fim)));
@@ -48,7 +48,38 @@ function stockValuationIndicators(rows,price,quote={}){
   }
   return {indicators,sources};
 }
-async function neonRows(view,params={}){const url=new URL(config.dataApiUrl+"/"+view);for(const [key,value] of Object.entries(params))if(value!==undefined&&value!==null&&value!=="")url.searchParams.set(key,String(value));const response=await fetch(url,{headers:{Authorization:"Bearer "+activeToken,Accept:"application/json"}});if(!response.ok)throw new Error("Neon Data API indisponível ("+response.status+").");return response.json();}
+async function neonRows(view,params={}){const url=new URL(config.dataApiUrl+"/"+view);for(const [key,value] of Object.entries(params))if(value!==undefined&&value!==null&&value!=="")url.searchParams.set(key,String(value));const response=await fetch(url,{headers:{Authorization:"Bearer "+activeToken,Accept:"application/json"},signal:AbortSignal.timeout(15000)});if(!response.ok)throw new Error("Neon Data API indisponível ("+response.status+").");return response.json();}
+const catalogTypes={stock:"acao",fii:"fii",etf:"etf",bdr:"bdr",crypto:"cripto",currency:"moeda"};
+const catalogFilterCache=new Map();
+async function neonCatalog(query,assetType,mapAsset){
+  const type=catalogTypes[assetType]||assetType;
+  let filters=catalogFilterCache.get(type);
+  if(!filters){filters=await neonRows("catalogo_filtros",{select:"asset_type,setor,family,segment",asset_type:"eq."+type,limit:500});catalogFilterCache.set(type,filters);}
+  const q=String(query.get("q")||"").replace(/[^\p{L}\p{N} ._-]/gu,"").slice(0,60).trim();
+  const sector=query.get("sector")||"",family=query.get("family")||"",segment=query.get("segment")||"";
+  const selected=filters.filter(row=>(!sector||row.setor===sector)&&(!family||row.family===family)&&(!segment||row.segment===segment));
+  const page=Math.max(1,Number(query.get("page")||1)),size=Math.min(100,Math.max(1,Number(query.get("page_size")||24)));
+  const params={select:"*",asset_type:"eq."+type,order:"ticker.asc",offset:(page-1)*size,limit:size+1};
+  const conditions=[];
+  if(q)conditions.push(`or(ticker.ilike.*${q}*,nome.ilike.*${q}*)`);
+  if(sector||family||segment){
+    const values=[...new Set(selected.map(row=>row.setor).filter(Boolean))];
+    const quoted=values.map(v=>'"'+String(v).replace(/["\\]/g,"")+'"').join(",");
+    if(selected.some(row=>row.setor==null)&&values.length)conditions.push(`or(setor.is.null,setor.in.(${quoted}))`);
+    else if(selected.some(row=>row.setor==null))params.setor="is.null";
+    else if(values.length)params.setor=`in.(${quoted})`;
+    else return {data:[],has_more:false,sectors:[],families:[],segments:[]};
+  }
+  if(conditions.length===1&&conditions[0].startsWith("or("))params.or=conditions[0].slice(2);
+  else if(conditions.length)params.and=`(${conditions.join(",")})`;
+  const found=await neonRows("catalogo_ativos",params),rows=found.slice(0,size).map(mapAsset);
+  const logos=await neonLogos(rows.map(row=>row.ticker));
+  const scope=filters.filter(row=>!sector||row.setor===sector);
+  return {data:rows.map((row,i)=>({...row,logo_url:logos[i]||null})),has_more:found.length>size,
+    sectors:[...new Set(filters.map(row=>row.setor).filter(Boolean))].sort(),
+    families:[...new Set(scope.map(row=>row.family).filter(Boolean))].sort(),
+    segments:[...new Set(scope.filter(row=>!family||row.family===family).map(row=>row.segment).filter(Boolean))].sort()};
+}
 async function neonRequest(path){
   const parsed=new URL(path,"https://carteira.local"),parts=parsed.pathname.split("/").filter(Boolean),query=parsed.searchParams;
   if(parts[0]!=="api"||parts[1]!=="v1"||parts[2]!=="assets"){
@@ -58,12 +89,7 @@ async function neonRequest(path){
   const ticker=parts[3],assetType=neonAssetType(query.get("asset_type")),view=assetType==="stock"?"cotacoes_acoes":assetType==="fii"?"cotacoes_fiis":"instrumentos";
   const mapAsset=row=>({...row,asset_type:neonAssetType(row.asset_type||assetType),name:row.nome||row.nome_emissor,updated_at:row.atualizado_em||row.data_coleta||row.referencia_em,price:row.preco??row.fechamento});
   if(!ticker){
-    const all=await neonRows("ativos",{select:"*",limit:1000});
-    const logoRows=await neonLogos(all.map(row=>row.ticker));
-    const logoByTicker=new Map(all.map((row,index)=>[String(row.ticker).toUpperCase(),logoRows[index]]));
-    const q=String(query.get("q")||"").toUpperCase(),sector=query.get("sector")||"",family=query.get("family")||"",segment=query.get("segment")||"",classified=all.map(classifyFii),filtered=classified.filter(row=>{const type=neonAssetType(row.asset_type);return (!assetType||type===assetType)&&(!q||String(row.ticker).includes(q)||String(row.nome||"").toUpperCase().includes(q))&&(!sector||row.setor===sector)&&(!family||row.family===family)&&(!segment||row.segment===segment);});
-    const page=Math.max(1,Number(query.get("page")||1)),size=Math.min(100,Math.max(1,Number(query.get("page_size")||24))),rows=filtered.slice((page-1)*size,page*size).map(row=>({...mapAsset(row),logo_url:logoByTicker.get(String(row.ticker).toUpperCase())||null}));
-    return {data:rows,total:filtered.length,has_more:page*size<filtered.length,sectors:[...new Set(classified.filter(x=>neonAssetType(x.asset_type)===assetType).map(x=>x.setor).filter(Boolean))].sort(),families:[...new Set(classified.filter(x=>neonAssetType(x.asset_type)===assetType).map(x=>x.family).filter(Boolean))],segments:[...new Set(classified.filter(x=>neonAssetType(x.asset_type)===assetType&&(!family||x.family===family)).map(x=>x.segment).filter(Boolean))].sort()};
+    return neonCatalog(query,assetType,row=>mapAsset(classifyFii(row)));
   }
   if(parts.length===4){
     const assets=await neonRows("ativos",{select:"*",ticker:"eq."+ticker,limit:1}),base=classifyFii(assets[0]||{ticker,asset_type:assetType}),logoRows=await neonRows("logos",{select:"ticker,logo_url,fonte,status,public_image_url,verified_public",ticker:"eq."+ticker,limit:1000}).catch(()=>[]),logo=chooseLogoRow(logoRows);
@@ -89,14 +115,13 @@ const api = async path => {
   if(entry&&entry.expires>Date.now())return entry.value;
   if(marketPending.has(key))return marketPending.get(key);
   const request=(async()=>{
-    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),15000);
     try{
       const value=await neonRequest(path);
       if(epoch!==marketEpoch||currentUser?.id!==owner)throw new Error("Sessão alterada.");
       marketCache.delete(key);marketCache.set(key,{value,expires:Date.now()+ttlFor(path)});
       if(marketCache.size>100)marketCache.delete(marketCache.keys().next().value);
       return value;
-    }catch(e){if(e.name==="AbortError")throw new Error("O Robô demorou a responder. Tente novamente.");throw e;}finally{clearTimeout(timer);}
+    }catch(e){if(e.name==="AbortError"||e.name==="TimeoutError")throw new Error("A Neon demorou a responder. Tente novamente.");throw e;}
   })();
   marketPending.set(key,request);
   try{return await request;}finally{if(marketPending.get(key)===request)marketPending.delete(key);}
@@ -264,7 +289,7 @@ function assetIndicators(p,asset){
     VOLUME:"Volume de negociação informado pela fonte para a última referência.",
   };
   const help=(key,label)=>{const explanation=explanations[key];if(!explanation)return "";const id="help-"+key.toLowerCase();return `<span class="metric-help-wrap"><button class="metric-help" type="button" aria-label="Explicar ${escape(label)}" aria-describedby="${id}">?</button><span class="metric-help-text" role="tooltip" id="${id}">${escape(explanation)}</span></span>`;};
-  const show=(key,value)=>{const n=Number(value);if(["LPA","VPA","MONTHLY_DIVIDEND"].includes(key))return money.format(n);if(["DY","ROE","VARIATION"].includes(key))return new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2}).format(n)+"%";if(["PL","PVP"].includes(key))return new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2}).format(n)+"×";return new Intl.NumberFormat("pt-BR",{maximumFractionDigits:0}).format(n);};
+  const show=(key,value)=>{const n=Number(value);if(["LPA","VPA","MONTHLY_DIVIDEND"].includes(key))return money.format(n);if(key==="DY"&&p.asset_type==="fii")return new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2}).format(n*100)+"%";if(["DY","ROE","VARIATION"].includes(key))return new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2}).format(n)+"%";if(["PL","PVP"].includes(key))return new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2}).format(n)+"×";return new Intl.NumberFormat("pt-BR",{maximumFractionDigits:0}).format(n);};
   const available=Object.entries(indicators).filter(([,v])=>v!==null&&v!==undefined&&v!==""&&Number.isFinite(Number(v)));
   $("#asset-indicators").innerHTML=available.length?available.map(([k,v])=>{const key=k.toUpperCase();return `<article class="stat"><span class="metric-label">${escape(labels[key]||key)}${help(key,labels[key]||key)}</span><strong>${show(key,v)}</strong><small>${escape(asset.indicator_sources?.[key]||"Fonte: dados de mercado")}</small></article>`;}).join(""):'<p class="data-note">Indicadores desta classe ainda não estão disponíveis na fonte consultada. O preço e o histórico podem estar disponíveis acima.</p>';
   if(p.asset_type==="stock"){const capital=asset.share_capital||{},integer=new Intl.NumberFormat("pt-BR",{maximumFractionDigits:0}),shares=v=>v!=null&&Number.isSafeInteger(Number(v))&&Number(v)>=0?integer.format(Number(v)):"Não confirmado";$("#asset-indicators").insertAdjacentHTML("beforeend",`<article class="stat share-stat"><span class="metric-label">Ações do ticker <span class="metric-help-wrap"><button class="metric-help" type="button" aria-label="Explicar ações do ticker" aria-describedby="help-ticker-shares">?</button><span class="metric-help-text" role="tooltip" id="help-ticker-shares">Quantidade de ações emitidas nesta classe e neste código, quando confirmada pela fonte.</span></span></span><strong>${shares(capital.ticker_shares)}</strong><small>${capital.reference_date?"Referência "+escape(capital.reference_date):"Sem conciliação confirmada"}</small></article><article class="stat share-stat"><span class="metric-label">Total de ações da empresa <span class="metric-help-wrap"><button class="metric-help" type="button" aria-label="Explicar total de ações da empresa" aria-describedby="help-company-shares">?</button><span class="metric-help-text" role="tooltip" id="help-company-shares">Total de ações emitidas pela companhia, considerando todas as classes. Uma estimativa não substitui a confirmação oficial.</span></span></span><strong>${shares(capital.company_shares)}</strong><small>${capital.status==="ESTIMATIVA_YAHOO"?"Estimativa Yahoo; não equivale ao capital emitido confirmado.":"Não somar entre classes do mesmo emissor."}</small></article>`);}
