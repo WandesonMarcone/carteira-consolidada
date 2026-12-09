@@ -26,12 +26,19 @@ function neonDateFilter(days){const d=new Date();d.setUTCDate(d.getUTCDate()-Num
 const neonLogoCache=new Map();
 let logoDevToken=null;
 const localDriveLogoCache={BBAS3:"./assets/logos/BBAS3.png",PETR4:"./assets/logos/PETR4.png",INTB3:"./assets/logos/INTB3.png"};
-const localDriveLogo=ticker=>localDriveLogoCache[String(ticker||"").toUpperCase()]||null;
+// Identidade visual por empresa (espelho de pipeline_dados/identidade_visual.py do robô):
+// classes da mesma empresa (PETR3/PETR4) compartilham a logo. Só vale para ações —
+// FIIs, ETFs, BDRs e cripto têm logo própria por ticker.
+const canonicalLogoTicker={PETR3:"PETR4"};
+function logoSiblingTickers(ticker,assetType){const code=String(ticker||"").toUpperCase();if(assetType!=="stock"||!/^[A-Z0-9]{4}\d{1,2}$/.test(code))return[];const candidates=[];const canonical=canonicalLogoTicker[code];if(canonical&&canonical!==code)candidates.push(canonical);const root=code.slice(0,4);for(const suffix of ["4","3","5","6","11"]){const sibling=root+suffix;if(sibling!==code&&!candidates.includes(sibling))candidates.push(sibling);}return candidates;}
+function logoCandidates(ticker,assetType){return [String(ticker||"").toUpperCase(),...logoSiblingTickers(ticker,assetType)];}
+const localDriveLogo=(ticker,assetType)=>{for(const candidate of logoCandidates(ticker,assetType)){const url=localDriveLogoCache[candidate];if(url)return url;}return null;};
 const logoSourcePriority=Object.fromEntries((config.logoSourcePriority||["google_drive","google_drive_cache","neon_cache","logo_dev"]).map((source,index)=>[source,index]));
 function captureLogoDevToken(row){if(logoDevToken||!row?.logo_url)return;try{const url=new URL(row.logo_url);if(url.hostname.endsWith("logo.dev"))logoDevToken=url.searchParams.get("token")||null;}catch{};}
 function logoDevFallback(ticker,assetType){if(!logoDevToken||assetType==="fii"||!ticker)return null;return `https://img.logo.dev/ticker/${encodeURIComponent(String(ticker).toUpperCase())}.SA?token=${encodeURIComponent(logoDevToken)}&size=200&format=png&fallback=404`;}
 function chooseLogoRow(rows){const valid=rows.filter(row=>!/(negativo|falha|invalido|pendente)/i.test(String(row.status||""))&&((row.verified_public&&row.public_image_url)||row.logo_url));const row=valid.sort((a,b)=>(logoSourcePriority[a.fonte]??9)-(logoSourcePriority[b.fonte]??9))[0]||null;if(row?.verified_public&&row.public_image_url)return {...row,logo_url:row.public_image_url};return row;}
-async function neonLogos(tickers=[]){const wanted=[...new Set(tickers.filter(Boolean).map(t=>String(t).toUpperCase()).filter(t=>!neonLogoCache.has(t)))];if(wanted.length){let rows=[];try{rows=await neonRows("logos",{select:"ticker,logo_url,fonte,status,public_image_url,verified_public",ticker:`in.(${wanted.join(",")})`,limit:1000});}catch{ /* Uma falha de imagem não deve derrubar o catálogo. */ }const byTicker=new Map();for(const row of rows){const key=String(row.ticker||"").toUpperCase();if(!key)continue;if(!byTicker.has(key))byTicker.set(key,[]);byTicker.get(key).push(row);}for(const key of wanted)neonLogoCache.set(key,chooseLogoRow(byTicker.get(key)||[]));}return tickers.map(t=>localDriveLogo(t)||neonLogoCache.get(String(t).toUpperCase())?.logo_url||null);}
+function chooseLogoRowForTicker(rows,ticker,assetType){const code=String(ticker||"").toUpperCase();const chosen=chooseLogoRow((rows||[]).filter(row=>String(row.ticker||"").toUpperCase()===code));if(chosen)return chosen;for(const sibling of logoSiblingTickers(code,assetType)){const row=chooseLogoRow((rows||[]).filter(r=>String(r.ticker||"").toUpperCase()===sibling));if(row)return row;}return null;}
+async function neonLogos(tickers=[],assetType){const wanted=[...new Set(tickers.filter(Boolean).map(t=>String(t).toUpperCase()).filter(t=>!neonLogoCache.has(t)))];if(wanted.length){const expanded=[...new Set(wanted.flatMap(t=>logoCandidates(t,assetType)))];let rows=[];try{rows=await neonRows("logos",{select:"ticker,logo_url,fonte,status,public_image_url,verified_public",ticker:`in.(${expanded.join(",")})`,limit:1000});}catch{ /* Uma falha de imagem não deve derrubar o catálogo. */ }for(const key of wanted)neonLogoCache.set(key,chooseLogoRowForTicker(rows,key,assetType));}return tickers.map(t=>localDriveLogo(t,assetType)||neonLogoCache.get(String(t).toUpperCase())?.logo_url||null);}
 const fiiTaxonomy={"CRI":["Papel","Recebíveis (CRI)"],"Logística":["Tijolo","Logística"],"Shoppings":["Tijolo","Shopping"],"Renda Urbana":["Tijolo","Renda urbana"],"Misto":["Multissegmento","Misto"],"Multicategoria":["Multissegmento","Multicategoria"]};
 function classifyFii(row){if(neonAssetType(row.asset_type)!=="fii")return row;const [family,segment]=fiiTaxonomy[row.setor]||["Em revisão",""];return {...row,family:row.family||family,segment:row.segment||segment,classification_status:row.classification_status||"Classificação preliminar do catálogo"};}
 function badgeText(p){return p.asset_type==="fii"?p.ticker:String(p.ticker||"").slice(0,2);}
@@ -73,7 +80,7 @@ async function neonCatalog(query,assetType,mapAsset){
   if(conditions.length===1&&conditions[0].startsWith("or("))params.or=conditions[0].slice(2);
   else if(conditions.length)params.and=`(${conditions.join(",")})`;
   const found=await neonRows("catalogo_ativos",params),rows=found.slice(0,size).map(mapAsset);
-  const logos=await neonLogos(rows.map(row=>row.ticker));
+  const logos=await neonLogos(rows.map(row=>row.ticker),assetType);
   const scope=filters.filter(row=>!sector||row.setor===sector);
   return {data:rows.map((row,i)=>({...row,logo_url:logos[i]||null})),has_more:found.length>size,
     sectors:[...new Set(filters.map(row=>row.setor).filter(Boolean))].sort(),
@@ -92,7 +99,7 @@ async function neonRequest(path){
     return neonCatalog(query,assetType,row=>mapAsset(classifyFii(row)));
   }
   if(parts.length===4){
-    const assets=await neonRows("catalogo_ativos",{select:"*",ticker:"eq."+ticker,asset_type:"eq."+(catalogTypes[assetType]||assetType),limit:1}),base=classifyFii(assets[0]||{ticker,asset_type:assetType}),logoRows=await neonRows("logos",{select:"ticker,logo_url,fonte,status,public_image_url,verified_public",ticker:"eq."+ticker,limit:1000}).catch(()=>[]),logo=chooseLogoRow(logoRows);
+    const assets=await neonRows("catalogo_ativos",{select:"*",ticker:"eq."+ticker,asset_type:"eq."+(catalogTypes[assetType]||assetType),limit:1}),base=classifyFii(assets[0]||{ticker,asset_type:assetType}),logoRows=await neonRows("logos",{select:"ticker,logo_url,fonte,status,public_image_url,verified_public",ticker:`in.(${logoCandidates(ticker,assetType).join(",")})`,limit:1000}).catch(()=>[]),logo=chooseLogoRowForTicker(logoRows,ticker,assetType);
     let quote=null;
     if(view==="instrumentos"){const rows=await neonRows("instrumentos",{select:"*",ticker:"eq."+ticker,limit:1});quote=rows[0];}
     else {const rows=await neonRows(view,{select:"*",ticker:"eq."+ticker,order:"data_referencia.desc",limit:1});quote=rows[0];}
@@ -100,7 +107,7 @@ async function neonRequest(path){
     const price=quote?.preco??quote?.fechamento??base.price??null;
     const valuation=assetType==="stock"?await neonRows("indicadores_valuation",{select:"indicador,valor,periodo_fim,periodicidade",ticker:"eq."+ticker,order:"periodo_fim.desc",limit:200}).then(rows=>stockValuationIndicators(rows,price,quote)).catch(()=>({indicators:{DY:quote?.dy,PL:quote?.pl,PVP:quote?.pvp,ROE:quote?.roe,VPA:quote?.vpa,LPA:quote?.lpa},sources:{}})):null;
     const indicators=assetType==="stock"?valuation.indicators:assetType==="fii"?{DY:quote?.dy,PVP:quote?.pvp,VPA:quote?.vpa,MONTHLY_DIVIDEND:quote?.dividendo_mensal,LIQUIDITY:quote?.liquidez}:{VARIATION:quote?.variacao_percentual,VOLUME:quote?.volume};
-    return {data:{...mapAsset(base),...(quote||{}),price,updated_at:quote?.data_referencia??quote?.referencia_em??base.atualizado_em??null,logo_url:localDriveLogo(ticker)||logo?.logo_url||null,share_capital:capital,indicators,indicator_sources:valuation?.sources||{},asset_type:assetType}};
+    return {data:{...mapAsset(base),...(quote||{}),price,updated_at:quote?.data_referencia??quote?.referencia_em??base.atualizado_em??null,logo_url:localDriveLogo(ticker,assetType)||logo?.logo_url||null,share_capital:capital,indicators,indicator_sources:valuation?.sources||{},asset_type:assetType}};
   }
   if(parts[4]==="history"){const rows=await neonRows(view==="instrumentos"?"instrumentos":view,{select:"*",ticker:"eq."+ticker,order:"data_referencia.asc",limit:1000});return {data:rows.filter(row=>!query.get("days")||String(row.data_referencia||row.referencia_em).slice(0,10)>=neonDateFilter(query.get("days"))).map(row=>({date:row.data_referencia||row.referencia_em,price:row.preco??row.fechamento,close:row.preco??row.fechamento,source:row.fonte,source_quality:row.qualidade_fonte}))};}
   if(parts[4]==="corporate-events"){const rows=await neonRows("eventos_corporativos",{select:"*",ticker:"eq."+ticker,order:"data_referencia.desc",limit:1000});return {data:rows.map(row=>({...row,event_type:row.tipo,effective_date:row.data_referencia,factor:row.fator}))};}
