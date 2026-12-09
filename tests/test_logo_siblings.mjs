@@ -44,15 +44,17 @@ const evalLogo = (expr, context) => vm.runInContext(expr, context);
 {
   const {context} = makeContext([]);
   assert.equal(evalLogo('localDriveLogo("BBAS4","stock")', context), './assets/logos/BBAS3.png');
-  assert.deepEqual(context.logoCandidates('PETR3', 'stock').slice(0, 2), ['PETR3', 'PETR4']);
+  // Arrays criados dentro do vm têm outro protótipo: espalhar para o realm
+  // principal antes do deepEqual, senão o assert estrito rejeita.
+  assert.deepEqual([...context.logoCandidates('PETR3', 'stock').slice(0, 2)], ['PETR3', 'PETR4']);
 }
 
 // 3. FII não herda logo de outro ticker: cada cota tem a sua.
 {
   const {context} = makeContext([]);
   assert.equal(evalLogo('localDriveLogo("MXRF11","fii")', context), null);
-  assert.deepEqual(context.logoSiblingTickers('MXRF11', 'fii'), []);
-  assert.deepEqual(context.logoCandidates('MXRF11', 'fii'), ['MXRF11']);
+  assert.deepEqual([...context.logoSiblingTickers('MXRF11', 'fii')], []);
+  assert.deepEqual([...context.logoCandidates('MXRF11', 'fii')], ['MXRF11']);
 }
 
 // 4. Sem linha para o ticker nem para os irmãos, volta null —
