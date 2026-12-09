@@ -28,24 +28,29 @@ function makeContext(rows) {
 const petr4Row = {ticker: 'PETR4', logo_url: 'https://drive.google.com/petr4', fonte: 'google_drive', status: 'ativo', public_image_url: null, verified_public: false};
 const bbas3Row = {ticker: 'BBAS3', logo_url: 'https://drive.google.com/bbas3', fonte: 'google_drive', status: 'ativo', public_image_url: null, verified_public: false};
 
+// `localDriveLogo` é `const` no trecho avaliado: vira binding léxico do
+// contexto vm, não propriedade dele. Acessar via runInContext; as funções
+// declaradas (logoSiblingTickers, logoCandidates, neonLogos) são globais.
+const evalLogo = (expr, context) => vm.runInContext(expr, context);
+
 // 1. Logo local empacotada: PETR3 usa o arquivo da PETR4, sem duplicar a foto.
 {
   const {context} = makeContext([]);
-  assert.equal(context.localDriveLogo('PETR3', 'stock'), './assets/logos/PETR4.png');
-  assert.equal(context.localDriveLogo('PETR4', 'stock'), './assets/logos/PETR4.png');
+  assert.equal(evalLogo('localDriveLogo("PETR3","stock")', context), './assets/logos/PETR4.png');
+  assert.equal(evalLogo('localDriveLogo("PETR4","stock")', context), './assets/logos/PETR4.png');
 }
 
 // 2. Regra genérica da raiz B3: BBAS4 herda o arquivo da BBAS3.
 {
   const {context} = makeContext([]);
-  assert.equal(context.localDriveLogo('BBAS4', 'stock'), './assets/logos/BBAS3.png');
+  assert.equal(evalLogo('localDriveLogo("BBAS4","stock")', context), './assets/logos/BBAS3.png');
   assert.deepEqual(context.logoCandidates('PETR3', 'stock').slice(0, 2), ['PETR3', 'PETR4']);
 }
 
 // 3. FII não herda logo de outro ticker: cada cota tem a sua.
 {
   const {context} = makeContext([]);
-  assert.equal(context.localDriveLogo('MXRF11', 'fii'), null);
+  assert.equal(evalLogo('localDriveLogo("MXRF11","fii")', context), null);
   assert.deepEqual(context.logoSiblingTickers('MXRF11', 'fii'), []);
   assert.deepEqual(context.logoCandidates('MXRF11', 'fii'), ['MXRF11']);
 }
