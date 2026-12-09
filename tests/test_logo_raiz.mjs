@@ -11,8 +11,8 @@ const context={
   config:{logoSourcePriority:['google_drive','google_drive_cache','neon_cache','logo_dev']},
   neonRows:async(view,params)=>{
     calls.push({view,params});
-    if(view==='logos'&&params.ticker==='in.(PETR)')return [
-      {ticker:'PETR',logo_url:'https://drive.google.com/thumbnail?id=id-petr&sz=w200',fonte:'google_drive',status:'ativo',public_image_url:'https://drive.google.com/thumbnail?id=id-petr&sz=w200',verified_public:true},
+    if(view==='logos'&&params.ticker==='in.(VALE)')return [
+      {ticker:'VALE',logo_url:'https://drive.google.com/thumbnail?id=id-vale&sz=w200',fonte:'google_drive',status:'ativo',public_image_url:'https://drive.google.com/thumbnail?id=id-vale&sz=w200',verified_public:true},
     ];
     return [];
   },
@@ -40,25 +40,31 @@ assert.equal(localDriveLogo('PETR4','stock'),'./assets/logos/PETR4.png');
 assert.equal(localDriveLogo('BBAS3','stock'),'./assets/logos/BBAS3.png');
 assert.equal(localDriveLogo('MXRF11','fii'),null);
 
-// 4. Uma única consulta ao Neon pela raiz serve os dois tickers irmãos.
-const logos=await neonLogos(['PETR3','PETR4'],['stock','stock']);
+// 4. Uma única consulta ao Neon pela raiz serve os dois tickers irmãos
+// (VALE3/VALE4 não têm arquivo embutido, então a resposta vem do Neon).
+const logos=await neonLogos(['VALE3','VALE4'],['stock','stock']);
 assert.equal(calls.length,1);
 assert.equal(calls[0].view,'logos');
-assert.equal(calls[0].params.ticker,'in.(PETR)');
+assert.equal(calls[0].params.ticker,'in.(VALE)');
 assert.deepEqual([...logos],[
-  'https://drive.google.com/thumbnail?id=id-petr&sz=w200',
-  'https://drive.google.com/thumbnail?id=id-petr&sz=w200',
+  'https://drive.google.com/thumbnail?id=id-vale&sz=w200',
+  'https://drive.google.com/thumbnail?id=id-vale&sz=w200',
 ]);
 
 // 5. A segunda chamada usa o cache da raiz, sem nova consulta.
-const again=await neonLogos(['PETR3'],['stock']);
+const again=await neonLogos(['VALE3'],['stock']);
 assert.equal(calls.length,1);
-assert.equal(again[0],'https://drive.google.com/thumbnail?id=id-petr&sz=w200');
+assert.equal(again[0],'https://drive.google.com/thumbnail?id=id-vale&sz=w200');
 
-// 6. FII consulta pelo próprio ticker, sem raiz.
+// 6. O arquivo embutido continua ganhando do Neon (PETR3 já tem a logo da
+// Petrobras no pacote, mesmo sem linha no catálogo).
+const bundled=await neonLogos(['PETR3'],['stock']);
+assert.equal(bundled[0],'./assets/logos/PETR4.png');
+
+// 7. FII consulta pelo próprio ticker, sem raiz.
 const fiiLogos=await neonLogos(['MXRF11'],['fii']);
-assert.equal(calls.length,2);
-assert.equal(calls[1].params.ticker,'in.(MXRF11)');
+assert.equal(calls.length,3);
+assert.equal(calls[2].params.ticker,'in.(MXRF11)');
 assert.equal(fiiLogos[0],null);
 
 console.log('Logo por raiz: PETR3/PETR4 compartilham uma única busca por PETR; FII sem herança.');
