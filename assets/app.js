@@ -29,7 +29,7 @@ let logoDevToken=null;
 // são raízes; os arquivos continuam os mesmos (PETR4.png é da Petrobras).
 const localDriveLogoCache={BBAS:"./assets/logos/BBAS3.png",PETR:"./assets/logos/PETR4.png",INTB:"./assets/logos/INTB3.png"};
 function raizLogo(ticker,assetType){const raw=String(ticker||"").toUpperCase();if(assetType&&assetType!=="stock")return raw;const m=/^(?=.*[A-Z])([A-Z0-9]{4})\d{1,2}$/.exec(raw);return m?m[1]:raw;}
-const localDriveLogo=(ticker,assetType)=>localDriveLogoCache[raizLogo(ticker,assetType)]||null;
+function localDriveLogo(ticker,assetType){return localDriveLogoCache[raizLogo(ticker,assetType)]||null;}
 const logoSourcePriority=Object.fromEntries((config.logoSourcePriority||["google_drive","google_drive_cache","neon_cache","logo_dev"]).map((source,index)=>[source,index]));
 function captureLogoDevToken(row){if(logoDevToken||!row?.logo_url)return;try{const url=new URL(row.logo_url);if(url.hostname.endsWith("logo.dev"))logoDevToken=url.searchParams.get("token")||null;}catch{};}
 function logoDevFallback(ticker,assetType){if(!logoDevToken||assetType==="fii"||!ticker)return null;return `https://img.logo.dev/ticker/${encodeURIComponent(String(ticker).toUpperCase())}.SA?token=${encodeURIComponent(logoDevToken)}&size=200&format=png&fallback=404`;}
