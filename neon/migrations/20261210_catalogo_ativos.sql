@@ -352,7 +352,14 @@ LEFT JOIN public.setores b3setor ON b3setor.id = class_b3.setor_id
 LEFT JOIN public.subsetores b3subsetor ON b3subsetor.id = class_b3.subsetor_id
 LEFT JOIN public.segmentos b3segmento ON b3segmento.id = class_b3.segmento_id;
 
-CREATE OR REPLACE VIEW carteira_api.catalogo_filtros AS
+-- A forma antiga de catalogo_filtros tinha 4 colunas (asset_type, setor,
+-- family, segment); a nova tem 6, com subsetor/segmento no meio.
+-- CREATE OR REPLACE VIEW não permite inserir colunas no meio de uma view
+-- existente (só acrescentar no fim) e falharia com
+-- "cannot change name of view column "family" to "subsetor"".
+-- Por isso: DROP + CREATE.
+DROP VIEW IF EXISTS carteira_api.catalogo_filtros;
+CREATE VIEW carteira_api.catalogo_filtros AS
 SELECT DISTINCT asset_type, setor, subsetor, segmento, family, segment FROM carteira_api.catalogo_ativos;
 
 GRANT SELECT ON carteira_api.catalogo_ativos, carteira_api.catalogo_filtros TO authenticated;
