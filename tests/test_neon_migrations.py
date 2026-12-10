@@ -106,8 +106,15 @@ class TestCatalogoAtivos(unittest.TestCase):
             self.sql)
 
     def test_catalogo_filtros_e_grants_presentes(self):
+        # A forma antiga tinha 4 colunas e a nova tem 6, com subsetor/
+        # segmento no meio: CREATE OR REPLACE falharia com "cannot change
+        # name of view column" (defeito encontrado no ensaio da migration
+        # em 10/12/2026). Por isso a migration usa DROP + CREATE.
         self.assertIn(
-            "CREATE OR REPLACE VIEW carteira_api.catalogo_filtros AS",
+            "DROP VIEW IF EXISTS carteira_api.catalogo_filtros;",
+            self.sql)
+        self.assertIn(
+            "CREATE VIEW carteira_api.catalogo_filtros AS",
             self.sql)
         self.assertIn(
             "SELECT DISTINCT asset_type, setor, subsetor, segmento, family, "
@@ -117,6 +124,19 @@ class TestCatalogoAtivos(unittest.TestCase):
             "GRANT SELECT ON carteira_api.catalogo_ativos, "
             "carteira_api.catalogo_filtros TO authenticated;",
             self.sql)
+
+    def test_catalogo_filtros_usa_drop_create_e_nao_replace(self):
+        # Trava o defeito do ensaio: CREATE OR REPLACE VIEW não permite
+        # inserir colunas no meio de uma view existente (só acrescentar
+        # no fim). O DROP tem que vir antes do CREATE.
+        self.assertNotIn(
+            "CREATE OR REPLACE VIEW carteira_api.catalogo_filtros",
+            self.sql)
+        drop = self.sql.find(
+            "DROP VIEW IF EXISTS carteira_api.catalogo_filtros;")
+        create = self.sql.find("CREATE VIEW carteira_api.catalogo_filtros AS")
+        self.assertGreater(drop, -1)
+        self.assertGreater(create, drop)
 
     def test_colunas_da_view_nao_mudam(self):
         self.assertTrue(_em_ordem(self.sql, COLUNAS))
