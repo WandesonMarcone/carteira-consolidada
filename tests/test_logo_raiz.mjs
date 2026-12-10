@@ -11,8 +11,8 @@ const context={
   config:{logoSourcePriority:['google_drive','google_drive_cache','neon_cache','logo_dev']},
   neonRows:async(view,params)=>{
     calls.push({view,params});
-    if(view==='logos'&&params.ticker==='in.(VALE)')return [
-      {ticker:'VALE',logo_url:'https://drive.google.com/thumbnail?id=id-vale&sz=w200',fonte:'google_drive',status:'ativo',public_image_url:'https://drive.google.com/thumbnail?id=id-vale&sz=w200',verified_public:true},
+    if(view==='logos'&&params.ticker==='in.(ZZZZ)')return [
+      {ticker:'ZZZZ',logo_url:'https://drive.google.com/thumbnail?id=id-zzzz&sz=w200',fonte:'google_drive',status:'ativo',public_image_url:'https://drive.google.com/thumbnail?id=id-zzzz&sz=w200',verified_public:true},
     ];
     return [];
   },
@@ -40,21 +40,27 @@ assert.equal(localDriveLogo('PETR4','stock'),'./assets/logos/PETR4.png');
 assert.equal(localDriveLogo('BBAS3','stock'),'./assets/logos/BBAS3.png');
 assert.equal(localDriveLogo('MXRF11','fii'),null);
 
-// 4. Uma única consulta ao Neon pela raiz serve os dois tickers irmãos
-// (VALE3/VALE4 não têm arquivo embutido, então a resposta vem do Neon).
-const logos=await neonLogos(['VALE3','VALE4'],['stock','stock']);
+// 3b. Ações empacotadas como arquivo local (todas as raízes do catálogo).
+assert.equal(localDriveLogo('VALE3','stock'),'./assets/logos/VALE.png');
+assert.equal(localDriveLogo('ITUB4','stock'),'./assets/logos/ITUB.png');
+assert.equal(localDriveLogo('HAPV3','stock'),'./assets/logos/HAPV.png');
+
+// 4. Uma única consulta ao Neon pela raiz serve os dois tickers irmãos.
+// Usa uma raiz hipotética sem arquivo local (ZZZZ), pois todas as raízes
+// reais do catálogo agora têm arquivo embutido e nem chegam ao Neon.
+const logos=await neonLogos(['ZZZZ3','ZZZZ4'],['stock','stock']);
 assert.equal(calls.length,1);
 assert.equal(calls[0].view,'logos');
-assert.equal(calls[0].params.ticker,'in.(VALE)');
+assert.equal(calls[0].params.ticker,'in.(ZZZZ)');
 assert.deepEqual([...logos],[
-  'https://drive.google.com/thumbnail?id=id-vale&sz=w200',
-  'https://drive.google.com/thumbnail?id=id-vale&sz=w200',
+  'https://drive.google.com/thumbnail?id=id-zzzz&sz=w200',
+  'https://drive.google.com/thumbnail?id=id-zzzz&sz=w200',
 ]);
 
 // 5. A segunda chamada usa o cache da raiz, sem nova consulta.
-const again=await neonLogos(['VALE3'],['stock']);
+const again=await neonLogos(['ZZZZ3'],['stock']);
 assert.equal(calls.length,1);
-assert.equal(again[0],'https://drive.google.com/thumbnail?id=id-vale&sz=w200');
+assert.equal(again[0],'https://drive.google.com/thumbnail?id=id-zzzz&sz=w200');
 
 // 6. O arquivo embutido continua ganhando do Neon (PETR3 já tem a logo da
 // Petrobras no pacote, mesmo sem linha no catálogo).
