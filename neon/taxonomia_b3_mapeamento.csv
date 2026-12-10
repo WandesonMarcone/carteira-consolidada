@@ -1,0 +1,109 @@
+raiz,ticker_exemplo,nome,setor_cvm_atual,setor_b3,subsetor_b3,segmento_b3,fonte,observacao
+ABCB,ABCB4,BCO ABC BRASIL S.A.,Bancos,Financeiro,Intermediários Financeiros,Bancos,cotab3; Status Invest,
+ABEV,ABEV3,AMBEV S.A.,Bebidas e Fumo,Consumo não Cíclico,Bebidas,Cervejas e Refrigerantes,cotab3; B3-planilha-2023,
+ALOS,ALOS3,ALLOS S.A.,Emp. Adm. Part. - Comércio (Atacado e Varejo),Financeiro,Exploração de Imóveis,Exploração de Imóveis,cotab3; Status Invest,"Holding de shoppings; classificada pela atividade real (exploração de imóveis), não pela forma jurídica."
+ASAI,ASAI3,ASSAÍ (SENDAS DISTRIBUIDORA S.A.),Consumo Não-Cíclico,Consumo não Cíclico,Comércio e Distribuição,Alimentos,cotab3; B3-planilha-2023,Nome ausente no Neon; confirmado via Status Invest (SENDAS DISTRIBUIDORA S.A.).
+AZUL,AZUL4,AZUL S.A.,Bens Industriais,Bens Industriais,Transporte,Transporte Aéreo,B3-oficial; Investidor10; cotab3,"AMBIGUO: planilha setorial B3 de 2023 traz o segmento como 'Linhas Aéreas de Passageiros'; site oficial B3 atual, Investidor10 e doc. 2022 trazem 'Transporte Aéreo'. Adotado o rótulo atual do site oficial."
+B3SA,B3SA3,"B3 S.A. - BRASIL, BOLSA, BALCÃO",Financeiro,Financeiro,Serviços Financeiros Diversos,Serviços Financeiros Diversos,cotab3; Status Invest,
+BAZA,BAZA3,BCO AMAZONIA S.A.,Bancos,Financeiro,Intermediários Financeiros,Bancos,cotab3; Status Invest,
+BBAS,BBAS3,BCO BRASIL S.A.,Bancos,Financeiro,Intermediários Financeiros,Bancos,cotab3; Status Invest,
+BBDC,BBDC3,BCO BRADESCO S.A.,Bancos,Financeiro,Intermediários Financeiros,Bancos,cotab3; Status Invest,
+BBSE,BBSE3,BB SEGURIDADE PARTICIPAÇÕES S.A.,Emp. Adm. Part. - Seguradoras e Corretoras,Financeiro,Previdência e Seguros,Seguradoras,cotab3; Status Invest,"Holding de seguros; classificada pela atividade real (seguros), não pela forma jurídica."
+BEEF,BEEF3,MINERVA S.A.,Alimentos,Consumo não Cíclico,Alimentos Processados,Carnes e Derivados,cotab3; B3-planilha-2023,
+BEES,BEES3,BANESTES S.A. - BCO EST ESPIRITO SANTO,Bancos,Financeiro,Intermediários Financeiros,Bancos,cotab3; Status Invest,
+BGIP,BGIP4,BCO ESTADO DE SERGIPE S.A. - BANESE,Bancos,Financeiro,Intermediários Financeiros,Bancos,cotab3; Status Invest,
+BLAU,BLAU3,Blau Farmacêutica S.A.,Farmacêutico e Higiene,Saúde,Medicamentos e Outros Produtos,Medicamentos e Outros Produtos,cotab3; Status Invest,
+BMGB,BMGB4,BANCO BMG S/A,Bancos,Financeiro,Intermediários Financeiros,Bancos,cotab3; Status Invest,
+BPAC,BPAC11,BANCO BTG PACTUAL S.A.,Bancos,Financeiro,Intermediários Financeiros,Bancos,cotab3; Status Invest,
+BRKM,BRKM5,BRASKEM S.A.,Materiais Básicos,Materiais Básicos,Químicos,Petroquímicos,cotab3; B3-planilha-2023,Nome ausente no Neon; confirmado via B3-planilha-2023 (BRASKEM BRKM).
+BRSR,BRSR3,BANCO DO ESTADO DO RIO GRANDE DO SUL SA,Bancos,Financeiro,Intermediários Financeiros,Bancos,cotab3; Status Invest,
+CAMB,CAMB3,CAMBUCI S.A.,Têxtil e Vestuário,Consumo Cíclico,"Tecidos, Vestuário e Calçados",Calçados,cotab3; B3-planilha-2023,
+CCRO,CCRO3,CCR S.A.,Bens Industriais,Bens Industriais,Transporte,Exploração de Rodovias,cotab3; B3-planilha-2023,Nome ausente no Neon; confirmado via B3-planilha-2023 (CCR SA CCRO).
+CEAB,CEAB3,C&A MODAS S.A.,Têxtil e Vestuário,Consumo Cíclico,Comércio,"Tecidos, Vestuário e Calçados",cotab3; Status Invest,"Segmento inferido da tabela Comércio da cotab3 (mesma tabela de LREN3/RIAA3, confirmadas no Status Invest)."
+CEEB,CEEB3,CIA ELETRICIDADE EST. DA BAHIA - COELBA,Energia Elétrica,Utilidade Pública,Energia Elétrica,Energia Elétrica,cotab3; Status Invest,
+CLSC,CLSC3,CENTRAIS ELET DE SANTA CATARINA S.A.,Energia Elétrica,Utilidade Pública,Energia Elétrica,Energia Elétrica,cotab3; Status Invest,
+CMIG,CMIG4,CIA ENERGETICA DE MINAS GERAIS - CEMIG,Energia Elétrica,Utilidade Pública,Energia Elétrica,Energia Elétrica,cotab3; Status Invest,
+CPLE,CPLE6,COPEL (CIA PARANAENSE DE ENERGIA),Utilidade Pública,Utilidade Pública,Energia Elétrica,Energia Elétrica,cotab3; Status Invest,Nome ausente no Neon; Copel confirmada na tabela Energia Elétrica da cotab3 (CPLE3).
+CRFB,CRFB3,CARREFOUR BRASIL (ATACADÃO S.A.),Consumo Não-Cíclico,Consumo não Cíclico,Comércio e Distribuição,Alimentos,cotab3; B3-planilha-2023,Nome ausente no Neon; confirmado via B3-planilha-2023 (CARREFOUR BR CRFB).
+CSED,CSED3,CRUZEIRO DO SUL EDUCACIONAL S.A.,Educação,Consumo Cíclico,Diversos,Serviços Educacionais,cotab3; Status Invest,
+CSMG,CSMG3,CIA SANEAMENTO DE MINAS GERAIS-COPASA MG,"Saneamento, Serv. Água e Gás",Utilidade Pública,Água e Saneamento,Água e Saneamento,cotab3; Status Invest,
+CSNA,CSNA3,CIA SIDERURGICA NACIONAL (CSN),Materiais Básicos,Materiais Básicos,Siderurgia e Metalurgia,Siderurgia,cotab3; B3-planilha-2023,Nome ausente no Neon; confirmado via B3-planilha-2023 (SID NACIONAL CSNA).
+CSUD,CSUD3,CSU DIGITAL S.A.,Emp. Adm. Part. - Sem Setor Principal,Financeiro,Serviços Financeiros Diversos,Serviços Financeiros Diversos,cotab3; Status Invest,Empresa de tecnologia para o setor financeiro (meios de pagamento/BaaS); B3 a classifica em Serviços Financeiros Diversos. Não confundir com Serviços Diversos.
+CXSE,CXSE3,CAIXA SEGURIDADE PARTICIPAÇÕES S.A.,Emp. Adm. Part. - Seguradoras e Corretoras,Financeiro,Previdência e Seguros,Seguradoras,B3-oficial (Empresas Listadas),"AMBIGUO: Status Invest e Investidor10 classificam CXSE3 como 'Corretoras de Seguros'; o site oficial da B3 (Empresas Listadas, ficha CXSE3) traz 'Financeiro / Previdência e Seguros / Seguradoras'. Adotado o oficial da B3. Holding com seguridade e corretagem."
+CYRE,CYRE3,CYRELA BRAZIL REALTY S.A.EMPREEND E PART,"Construção Civil, Mat. Constr. e Decoração",Consumo Cíclico,Construção Civil,Incorporações,cotab3; B3-planilha-2023,
+DEXP,DEXP3,DEXXOS PARTICIPAÇÕES S.A.,Emp. Adm. Part. - Sem Setor Principal,Materiais Básicos,Químicos,Petroquímicos,cotab3; B3-planilha-2023,"Holding petroquímica (ex-GPC Química); classificada pela atividade real (petroquímicos), não pela forma jurídica."
+DIRR,DIRR3,DIRECIONAL ENGENHARIA S.A.,"Construção Civil, Mat. Constr. e Decoração",Consumo Cíclico,Construção Civil,Incorporações,cotab3; B3-planilha-2023,
+EGIE,EGIE3,ENGIE BRASIL ENERGIA S.A.,Energia Elétrica,Utilidade Pública,Energia Elétrica,Energia Elétrica,cotab3; Status Invest,
+ELET,ELET3,ELETROBRAS (AXIA ENERGIA S.A.),Utilidade Pública,Utilidade Pública,Energia Elétrica,Energia Elétrica,cotab3; Status Invest,"Nome ausente no Neon; Eletrobras mudou de nome para Axia Energia e de ticker ELET3 para AXIA3 em 2026 — mesma empresa, mesma classificação."
+EMBJ,EMBJ3,EMBRAER S.A.,"Máquinas, Equipamentos, Veículos e Peças",Bens Industriais,Material de Transporte,Material Aeronáutico e de Defesa,cotab3; B3-planilha-2023,"Mesma empresa que EMBR (Embraer, CNPJ 07689002000189); EMBJ3 é o ticker vigente desde 03/11/2025 e EMBR3 o legado. A classificação é por prefixo de ticker, por isso as duas raízes têm linha."
+EMBR,EMBJ3,EMBRAER S.A.,"Máquinas, Equipamentos, Veículos e Peças",Bens Industriais,Material de Transporte,Material Aeronáutico e de Defesa,cotab3; B3-planilha-2023,"EMBJ3 e EMBR3 são a mesma empresa (mesmo CNPJ 07689002000189); EMBR3 é o ticker legado, EMBJ3 o atual. Uma só linha no mapeamento. EMBR3 não tinha setor_cvm_atual no Neon."
+ENEV,ENEV3,ENEVA S.A,Energia Elétrica,Utilidade Pública,Energia Elétrica,Energia Elétrica,cotab3; Status Invest,
+EQTL,EQTL3,EQUATORIAL S.A.,Energia Elétrica,Utilidade Pública,Energia Elétrica,Energia Elétrica,cotab3; Status Invest,
+EVEN,EVEN3,EVEN CONSTRUTORA E INCORPORADORA S.A.,"Construção Civil, Mat. Constr. e Decoração",Consumo Cíclico,Construção Civil,Incorporações,cotab3; B3-planilha-2023,
+EZTC,EZTC3,EZ TEC EMPREEND. E PARTICIPACOES S.A.,"Emp. Adm. Part. - Const. Civil, Mat. Const. e Decoração",Consumo Cíclico,Construção Civil,Incorporações,cotab3; B3-planilha-2023,"Incorporadora; classificada pela atividade real, não pela forma jurídica de participações."
+FIQE,FIQE3,Unifique Telecomunicações S.A.,Emp. Adm. Part. - Telecomunicações,Comunicações,Telecomunicações,Telecomunicações,cotab3; Status Invest,"Operadora regional de telecom; classificada pela atividade real, não pela forma jurídica."
+FLRY,FLRY3,FLEURY S.A.,Serviços médicos,Saúde,"Serv.Méd.Hospit., Análises e Diagnósticos","Serv.Méd.Hospit., Análises e Diagnósticos",cotab3; Status Invest,
+GGBR,GGBR4,GERDAU S.A.,Metalurgia e Siderurgia,Materiais Básicos,Siderurgia e Metalurgia,Siderurgia,cotab3; B3-planilha-2023,
+GRND,GRND3,GRENDENE S.A.,Têxtil e Vestuário,Consumo Cíclico,"Tecidos, Vestuário e Calçados",Calçados,cotab3; B3-planilha-2023,
+HAPV,HAPV3,HAPVIDA PARTICIPAÇÕES E INVESTIMENTOS S.A.,,Saúde,"Serv.Méd.Hospit., Análises e Diagnósticos","Serv.Méd.Hospit., Análises e Diagnósticos",cotab3; Status Invest,Sem setor_cvm_atual e sem nome no Neon; classificação confirmada no Status Invest. Operadora verticalizada (plano + hospitais + diagnóstico).
+IGTI,IGTI11,IGUATEMI S.A.,Consumo Cíclico,Financeiro,Exploração de Imóveis,Exploração de Imóveis,cotab3; Status Invest,"Nome ausente no Neon; shopping centers — setor B3 é Financeiro (Exploração de Imóveis), não Consumo Cíclico (setor CVM atual estava errado)."
+INTB,INTB3,Intelbras S.A. Ind. de Telecomunicação Eletrônica Brasileira,Comércio (Atacado e Varejo),Tecnologia da Informação,Computadores e Equipamentos,Computadores e Equipamentos,cotab3; Status Invest,
+ISAE,ISAE4,ISA ENERGIA BRASIL,Energia Elétrica,Utilidade Pública,Energia Elétrica,Energia Elétrica,cotab3; Status Invest,
+ITSA,ITSA4,ITAÚSA S.A.,Emp. Adm. Part. - Intermediação Financeira,Financeiro,Holdings Diversificadas,Holdings Diversificadas,cotab3; Investidor10; Status Invest,"Holding (Itaú, Alpargatas, Dexco etc.); B3 classifica como Holdings Diversificadas."
+ITUB,ITUB4,ITAU UNIBANCO HOLDING S.A.,Bancos,Financeiro,Intermediários Financeiros,Bancos,cotab3; Status Invest,
+JBSS,JBSS3,JBS S.A.,Consumo Não-Cíclico,Consumo não Cíclico,Alimentos Processados,Carnes e Derivados,cotab3; B3-planilha-2023,Nome ausente no Neon; confirmado via B3-planilha-2023 (JBS JBSS).
+JHSF,JHSF3,JHSF PARTICIPACOES S.A.,"Emp. Adm. Part. - Const. Civil, Mat. Const. e Decoração",Consumo Cíclico,Construção Civil,Incorporações,cotab3; B3-planilha-2023,Incorporadora de alto padrão + shoppings/hotéis; B3 classifica em Incorporações.
+KLBN,KLBN11,KLABIN S.A.,Papel e Celulose,Materiais Básicos,Madeira e Papel,Papel e Celulose,cotab3; B3-planilha-2023,
+LAVV,LAVV3,Lavvi Empreendimentos Imobiliários S.A.,"Construção Civil, Mat. Constr. e Decoração",Consumo Cíclico,Construção Civil,Incorporações,cotab3; B3-planilha-2023,
+LOGG,LOGG3,LOG COMMERCIAL PROPERTIES E PARTICIPAÇÕES,"Construção Civil, Mat. Constr. e Decoração",Financeiro,Exploração de Imóveis,Exploração de Imóveis,cotab3; Status Invest,Galpões logísticos para locação; setor B3 é Financeiro (Exploração de Imóveis).
+LPSB,LPSB3,LPS BRASIL - CONSULTORIA DE IMOVEIS S.A.,"Emp. Adm. Part. - Const. Civil, Mat. Const. e Decoração",Financeiro,Exploração de Imóveis,Intermediação Imobiliária,cotab3; Status Invest,"Intermediação imobiliária (Lopes); classificada pela atividade real, não pela forma jurídica."
+LREN,LREN3,LOJAS RENNER S.A.,Comércio (Atacado e Varejo),Consumo Cíclico,Comércio,"Tecidos, Vestuário e Calçados",cotab3; Status Invest,
+MDNE,MDNE3,MOURA DUBEUX ENGENHARIA S/A,"Construção Civil, Mat. Constr. e Decoração",Consumo Cíclico,Construção Civil,Incorporações,cotab3; B3-planilha-2023,
+MELK,MELK3,Melnick Desenvolvimento Imobiliário S.A.,"Emp. Adm. Part. - Const. Civil, Mat. Const. e Decoração",Consumo Cíclico,Construção Civil,Incorporações,cotab3; B3-planilha-2023,"Incorporadora; classificada pela atividade real, não pela forma jurídica."
+MGLU,MGLU3,MAGAZINE LUIZA S.A.,Consumo Cíclico,Consumo Cíclico,Comércio,Eletrodomésticos,cotab3; Status Invest,Nome ausente no Neon; confirmado via Status Invest.
+MOVI,MOVI3,MOVIDA PARTICIPACOES SA,Serviços Transporte e Logística,Consumo Cíclico,Diversos,Aluguel de carros,cotab3; Status Invest,
+MRFG,MRFG3,MARFRIG GLOBAL FOODS S.A.,Consumo Não-Cíclico,Consumo não Cíclico,Alimentos Processados,Carnes e Derivados,cotab3; B3-planilha-2023,Nome ausente no Neon; confirmado via B3-planilha-2023 (MARFRIG MRFG).
+MRVE,MRVE3,MRV ENGENHARIA E PARTICIPAÇÕES S.A.,Consumo Cíclico,Consumo Cíclico,Construção Civil,Incorporações,cotab3; B3-planilha-2023,Nome ausente no Neon; confirmado via B3-planilha-2023 (MRV MRVE).
+MULT,MULT3,MULTIPLAN - EMPREEND IMOBILIARIOS S.A.,"Emp. Adm. Part. - Const. Civil, Mat. Const. e Decoração",Financeiro,Exploração de Imóveis,Exploração de Imóveis,cotab3; Status Invest,"Shopping centers; classificada pela atividade real (exploração de imóveis), não pela forma jurídica."
+NTCO,NTCO3,NATURA &CO HOLDING S.A.,Consumo Não-Cíclico,Consumo não Cíclico,Produtos de Uso Pessoal e de Limpeza,Produtos de Cuidado Pessoal,cotab3; B3-planilha-2023,Nome ausente no Neon; confirmado via B3-planilha-2023 (GRUPO NATURA NTCO).
+PCAR,PCAR3,GRUPO PÃO DE AÇÚCAR (CIA BRASILEIRA DE DISTRIBUIÇÃO),Consumo Não-Cíclico,Consumo não Cíclico,Comércio e Distribuição,Alimentos,cotab3; B3-planilha-2023,Nome ausente no Neon; confirmado via B3-planilha-2023 (P.ACUCAR-CBD PCAR).
+PETR,PETR3,PETROLEO BRASILEIRO S.A. PETROBRAS,Petróleo e Gás,"Petróleo, Gás e Biocombustíveis","Petróleo, Gás e Biocombustíveis","Exploração, Refino e Distribuição",cotab3; B3-planilha-2023,
+PETZ,PETZ3,PET CENTER COMERCIO E PARTICIPACOES S.A.,Consumo Cíclico,Consumo Cíclico,Comércio,Produtos Diversos,cotab3; Status Invest,Nome ausente no Neon; confirmado via Status Invest. Pet shop + produtos pet.
+PFRM,PFRM3,PROFARMA DISTRIB PROD FARMACEUTICOS S.A.,Comércio (Atacado e Varejo),Saúde,Comércio e Distribuição,Medicamentos e Outros Produtos,cotab3; Status Invest,"Distribuidora de medicamentos; setor B3 é Saúde, não Comércio."
+PINE,PINE4,BCO PINE S.A,Bancos,Financeiro,Intermediários Financeiros,Bancos,cotab3; Status Invest,
+PLPL,PLPL3,Plano & Plano Desenvolvimento Imobiliário S.A.,"Construção Civil, Mat. Constr. e Decoração",Consumo Cíclico,Construção Civil,Incorporações,cotab3; B3-planilha-2023,
+POMO,POMO3,MARCOPOLO S.A.,"Máquinas, Equipamentos, Veículos e Peças",Bens Industriais,Material de Transporte,Material Rodoviário,cotab3; B3-planilha-2023,
+PRIO,PRIO3,PRIO S.A.,Petróleo e Gás,"Petróleo, Gás e Biocombustíveis","Petróleo, Gás e Biocombustíveis","Exploração, Refino e Distribuição",cotab3; B3-planilha-2023,
+PSSA,PSSA3,PORTO SEGURO S.A.,Seguradoras e Corretoras,Financeiro,Previdência e Seguros,Seguradoras,cotab3; Status Invest,
+RADL,RADL3,Raia Drogasil S.A.,Comércio (Atacado e Varejo),Saúde,Comércio e Distribuição,Medicamentos e Outros Produtos,cotab3; Status Invest,"Rede de farmácias; setor B3 é Saúde, não Comércio."
+RAIL,RAIL3,RUMO S.A.,Emp. Adm. Part. - Serviços Transporte e Logística,Bens Industriais,Transporte,Transporte Ferroviário,cotab3; B3-planilha-2023,"Holding ferroviária (concessões ALL/MRS); classificada pela atividade real (ferrovias), não pela forma jurídica."
+RAIZ,RAIZ4,RAIZEN S.A.,"Petróleo, Gás & Biocombustíveis","Petróleo, Gás e Biocombustíveis","Petróleo, Gás e Biocombustíveis","Exploração, Refino e Distribuição",cotab3; B3-planilha-2023,"Nome ausente no Neon; confirmado via B3-planilha-2023 (RAIZEN RAIZ). Açúcar/etanol + distribuição de combustíveis; B3 classifica em Exploração, Refino e Distribuição."
+RDOR,RDOR3,Rede D'Or São Luiz S.A.,Serviços médicos,Saúde,"Serv.Méd.Hospit., Análises e Diagnósticos","Serv.Méd.Hospit., Análises e Diagnósticos",cotab3; Status Invest,
+RECV,RECV3,PETRORECÔNCAVO S.A.,Emp. Adm. Part. - Petróleo e Gás,"Petróleo, Gás e Biocombustíveis","Petróleo, Gás e Biocombustíveis","Exploração, Refino e Distribuição",cotab3; B3-planilha-2023,"Produtora independente de petróleo/gás onshore; classificada pela atividade real, não pela forma jurídica."
+RENT,RENT3,Localiza Rent a Car S.A.,Serviços Transporte e Logística,Consumo Cíclico,Diversos,Aluguel de carros,cotab3; Status Invest,
+RIAA,RIAA3,GUARARAPES CONFECCOES S.A.,Têxtil e Vestuário,Consumo Cíclico,Comércio,"Tecidos, Vestuário e Calçados",cotab3; Status Invest,Riachuelo; varejo de moda (o nome Neon é da controladora Guararapes Confecções).
+RSUL,RSUL4,METALURGICA RIOSULENSE S.A.,"Máquinas, Equipamentos, Veículos e Peças",Bens Industriais,Material de Transporte,Material Rodoviário,cotab3; B3-planilha-2023,
+SANB,SANB11,BCO SANTANDER (BRASIL) S.A.,Bancos,Financeiro,Intermediários Financeiros,Bancos,cotab3; Status Invest,
+SAPR,SAPR11,CIA SANEAMENTO DO PARANA - SANEPAR,"Saneamento, Serv. Água e Gás",Utilidade Pública,Água e Saneamento,Água e Saneamento,cotab3; Status Invest,
+SBFG,SBFG3,Grupo SBF S.A.,Comércio (Atacado e Varejo),Consumo Cíclico,Comércio,Produtos Diversos,cotab3; Status Invest,Centauro + Fisia (Nike); varejo esportivo.
+SBSP,SBSP3,CIA SANEAMENTO BASICO EST SAO PAULO,"Saneamento, Serv. Água e Gás",Utilidade Pública,Água e Saneamento,Água e Saneamento,cotab3; Status Invest,
+SEER,SEER3,SER EDUCACIONAL S.A.,Educação,Consumo Cíclico,Diversos,Serviços Educacionais,cotab3; Status Invest,
+SHUL,SHUL4,SCHULZ S.A.,Metalurgia e Siderurgia,Bens Industriais,Máquinas e Equipamentos,"Motores, Compressores e Outros",cotab3; Status Invest; B3-planilha-2023,Compressores e motores; mesmo segmento de WEGE3 (não Máq. e Equip. Industriais).
+SLCE,SLCE3,SLC AGRICOLA S.A.,Agronegócio,Consumo não Cíclico,Agropecuária,Agricultura,cotab3; B3-planilha-2023,Nome ausente no Neon; confirmado via B3-planilha-2023 (SLC AGRICOLA SLCE).
+SUZB,SUZB3,SUZANO S.A.,Papel e Celulose,Materiais Básicos,Madeira e Papel,Papel e Celulose,cotab3; B3-planilha-2023,
+TAEE,TAEE11,TRANSMISSORA ALIANÇA DE ENERGIA ELÉTRICA S.A.,Emp. Adm. Part. - Energia Elétrica,Utilidade Pública,Energia Elétrica,Energia Elétrica,cotab3; Status Invest,"Holding de transmissão de energia; classificada pela atividade real (energia elétrica), não pela forma jurídica."
+TEND,TEND3,CONSTRUTORA TENDA S.A.,"Construção Civil, Mat. Constr. e Decoração",Consumo Cíclico,Construção Civil,Incorporações,cotab3; B3-planilha-2023,
+TIMS,TIMS3,TIM S.A.,Telecomunicações,Comunicações,Telecomunicações,Telecomunicações,cotab3; Status Invest,
+TOTS,TOTS3,TOTVS S.A.,Comunicação e Informática,Tecnologia da Informação,Programas e Serviços,Programas e Serviços,cotab3; Status Invest,
+TRIS,TRIS3,TRISUL S.A.,"Emp. Adm. Part. - Const. Civil, Mat. Const. e Decoração",Consumo Cíclico,Construção Civil,Incorporações,cotab3; B3-planilha-2023,"Incorporadora; classificada pela atividade real, não pela forma jurídica."
+UGPA,UGPA3,ULTRAPAR PARTICIPACOES S.A.,Emp. Adm. Part. - Petróleo e Gás,"Petróleo, Gás e Biocombustíveis","Petróleo, Gás e Biocombustíveis","Exploração, Refino e Distribuição",cotab3; B3-planilha-2023,"Holding multi-negócios (Ipiranga/distribuição, Ultragaz/GLP, Ultracargo/armazenagem); B3 classifica em Exploração, Refino e Distribuição pela receita principal."
+VALE,VALE3,VALE S.A.,Extração Mineral,Materiais Básicos,Mineração,Minerais Metálicos,cotab3; B3-planilha-2023,
+VBBR,VBBR3,VIBRA ENERGIA S/A,Comércio (Atacado e Varejo),"Petróleo, Gás e Biocombustíveis","Petróleo, Gás e Biocombustíveis","Exploração, Refino e Distribuição",B3-planilha-2023; Investidor10,"Distribuidora de combustíveis (ex-BR Distribuidora); a cotab3 a isola em tabela própria na página do setor, mas B3-planilha-2023 e Investidor10 confirmam o segmento Exploração, Refino e Distribuição."
+VITT,VITT3,VITTIA S.A.,"Agricultura (Açúcar, Álcool e Cana)",Materiais Básicos,Químicos,Fertilizantes e Defensivos,cotab3; B3-planilha-2023,Fertilizantes e defensivos agrícolas; setor CVM atual ('Agricultura') estava errado.
+VIVA,VIVA3,VIVARA S.A.,,Consumo Cíclico,"Tecidos, Vestuário e Calçados",Acessórios,cotab3; B3-planilha-2023,Sem setor_cvm_atual e sem nome no Neon; joalheria classificada em Acessórios (B3-planilha-2023: VIVARA S.A. VIVA).
+VIVT,VIVT3,TELEFÔNICA BRASIL S.A,Telecomunicações,Comunicações,Telecomunicações,Telecomunicações,cotab3; Status Invest,
+VLID,VLID3,VALID SOLUÇÕES S.A.,Comunicação e Informática,Bens Industriais,Serviços,Serviços Diversos,cotab3; B3-planilha-2023,Documentos/cartões/chips e serviços; B3 classifica em Serviços / Serviços Diversos.
+VULC,VULC3,VULCABRAS S.A.,Têxtil e Vestuário,Consumo Cíclico,"Tecidos, Vestuário e Calçados",Calçados,cotab3; B3-planilha-2023,
+WEGE,WEGE3,WEG S.A.,"Emp. Adm. Part. - Máqs., Equip., Veíc. e Peças",Bens Industriais,Máquinas e Equipamentos,"Motores, Compressores e Outros",cotab3; Status Invest; B3-planilha-2023,"Motores/compressores; classificada pela atividade real, não pela forma jurídica de participações."
+WIZC,WIZC3,WIZ CO PARTICIPAÇÕES E CORRETAGEM DE SEGUROS S.A.,Seguradoras e Corretoras,Financeiro,Previdência e Seguros,Corretoras de Seguros,cotab3; Status Invest,Corretora de seguros; difere de BBSE3/PSSA3/CXSE3 (Seguradoras).
+YDUQ,YDUQ3,YDUQS PARTICIPAÇÕES S.A.,Consumo Cíclico,Consumo Cíclico,Diversos,Serviços Educacionais,cotab3; Status Invest,"Nome ausente no Neon; confirmado via Status Invest (ESTACIO PARTICIPACOES S.A., razão antiga)."

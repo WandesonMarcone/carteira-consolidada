@@ -95,11 +95,11 @@ async function market(){const ticket=revision;$("#market-overview").textContent=
 async function loadCatalog(){
   if(!actions?.getUser())return;
   const token=++catalogRevision;catalogLoaded=true;
-  const search=$("#catalog-search").value.trim(),sector=$("#catalog-sector").value,family=catalogClass==="fii"?$("#catalog-family").value:"",segment=catalogClass==="fii"?$("#catalog-segment").value:"";
+  const search=$("#catalog-search").value.trim(),sector=$("#catalog-sector").value,family=catalogClass==="fii"?$("#catalog-family").value:"",segment=catalogClass==="fii"?$("#catalog-segment").value:"",subsetor=catalogClass==="stock"?$("#catalog-subsetor").value:"";
   $("#catalog-manual").hidden=true;$("#catalog-retry").hidden=true;$("#catalog-status").textContent="Consultando catálogo…";$("#catalog-list").setAttribute("aria-busy","true");
   $("#catalog-prev").disabled=true;$("#catalog-next").disabled=true;
   try{
-    const params=new URLSearchParams({asset_type:catalogClass,page:String(catalogPage),page_size:"24",q:search,sector,family,segment});
+    const params=new URLSearchParams({asset_type:catalogClass,page:String(catalogPage),page_size:"24",q:search,sector,subsetor,family,segment});
     const response=await actions.api("/api/v1/assets?"+params.toString());
     if(token!==catalogRevision||!actions.getUser())return;
     if(!Array.isArray(response.data))throw Error("Formato de catálogo não suportado.");
@@ -107,6 +107,7 @@ async function loadCatalog(){
     const sectors=Array.isArray(response.sectors)?response.sectors.filter(s=>typeof s==="string"):[];
     const select=$("#catalog-sector");select.replaceChildren(new Option("Todos os setores",""));
     for(const s of new Set([...sectors,...(sector?[sector]:[])]))select.add(new Option(s,s));select.value=sector;
+    const subsetors=$("#catalog-subsetor");subsetors.replaceChildren(new Option("Todos os subsetores",""));for(const s of new Set([...(response.subsetores||[]),...(subsetor?[subsetor]:[])]))subsetors.add(new Option(s,s));subsetors.value=subsetor;subsetors.hidden=catalogClass!=="stock";
     const families=$("#catalog-family");families.replaceChildren(new Option("Todos os tipos de FII",""));for(const s of new Set([...(response.families||[]),...(family?[family]:[])]))families.add(new Option(s,s));families.value=family;
     const segments=$("#catalog-segment");segments.replaceChildren(new Option("Todos os segmentos",""));for(const s of new Set([...(response.segments||[]),...(segment?[segment]:[])]))segments.add(new Option(s,s));segments.value=segment;
     $("#catalog-status").textContent=catalogRows.length?"Página "+catalogPage+(Number.isFinite(response.total)?" • "+response.total+" ativos cadastrados no Robô":""):"Nenhum ativo encontrado.";
@@ -124,18 +125,19 @@ async function loadCatalog(){
     if(typeof p.logo_url==="string"&&(p.logo_url.startsWith("https://")||p.logo_url.startsWith("./assets/logos/"))){
       const img=document.createElement("img");img.src=p.logo_url;img.alt="";img.loading="lazy";img.referrerPolicy="no-referrer";img.onerror=()=>img.remove();mark.append(img);
     }
-    const text=document.createElement("span");text.className="catalog-name";const title=document.createElement("strong");title.textContent=p.ticker;const subtitle=document.createElement("small");subtitle.textContent=(p.asset_type==="fii"?[p.name,p.family,p.segment]:[p.name,p.sector,p.subsector]).filter(Boolean).join(" • ")||"Ver detalhes";text.append(title,subtitle);
+    const text=document.createElement("span");text.className="catalog-name";const title=document.createElement("strong");title.textContent=p.ticker;const subtitle=document.createElement("small");subtitle.textContent=(p.asset_type==="fii"?[p.name,p.family,p.segment]:[p.name,p.setor,p.subsetor]).filter(Boolean).join(" • ")||"Ver detalhes";text.append(title,subtitle);
     const value=document.createElement("span");value.className="catalog-price";value.textContent=p.price!=null&&Number.isFinite(Number(p.price))?money.format(Number(p.price)):"›";
     row.append(mark,text,value);row.onclick=()=>actions.openAsset(actions.getPositions().find(x=>x.ticker===p.ticker&&x.asset_type===p.asset_type)||p);$("#catalog-list").append(row);
   }
 }
 function setupCatalog(){
   $("#catalog-retry").onclick=()=>loadCatalog();
-  $("#pick-stock").onclick=()=>{catalogClass="stock";catalogPage=1;$("#catalog-search").value="";$("#catalog-sector").value="";document.querySelectorAll("[data-market-class]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.marketClass==="stock")));catalogLoaded=false;location.hash="mercado";};
+  $("#pick-stock").onclick=()=>{catalogClass="stock";catalogPage=1;$("#catalog-search").value="";$("#catalog-sector").value="";$("#catalog-subsetor").value="";$("#catalog-subsetor").hidden=false;document.querySelectorAll("[data-market-class]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.marketClass==="stock")));catalogLoaded=false;location.hash="mercado";};
   $("#catalog-manual").onclick=()=>actions.openPosition();
-  document.querySelectorAll("[data-market-class]").forEach(b=>b.onclick=()=>{catalogClass=b.dataset.marketClass;catalogPage=1;$("#catalog-sector").value="";$("#catalog-family").value="";$("#catalog-segment").value="";$("#catalog-fii-filters").hidden=catalogClass!=="fii";document.querySelectorAll("[data-market-class]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));loadCatalog();});
+  document.querySelectorAll("[data-market-class]").forEach(b=>b.onclick=()=>{catalogClass=b.dataset.marketClass;catalogPage=1;$("#catalog-sector").value="";$("#catalog-subsetor").value="";$("#catalog-subsetor").hidden=catalogClass!=="stock";$("#catalog-family").value="";$("#catalog-segment").value="";$("#catalog-fii-filters").hidden=catalogClass!=="fii";document.querySelectorAll("[data-market-class]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));loadCatalog();});
   let timer;$("#catalog-search").oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>{catalogPage=1;loadCatalog();},300);};
-  $("#catalog-sector").onchange=()=>{catalogPage=1;loadCatalog();};
+  $("#catalog-sector").onchange=()=>{catalogPage=1;$("#catalog-subsetor").value="";loadCatalog();};
+  $("#catalog-subsetor").onchange=()=>{catalogPage=1;loadCatalog();};
   $("#catalog-family").onchange=()=>{catalogPage=1;$("#catalog-segment").value="";loadCatalog();};
   $("#catalog-segment").onchange=()=>{catalogPage=1;loadCatalog();};
   $("#catalog-prev").onclick=()=>{if(catalogPage>1){catalogPage--;loadCatalog();}};

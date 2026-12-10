@@ -57,10 +57,10 @@ const catalogFilterCache=new Map();
 async function neonCatalog(query,assetType,mapAsset){
   const type=catalogTypes[assetType]||assetType;
   let filters=catalogFilterCache.get(type);
-  if(!filters){filters=await neonRows("catalogo_filtros",{select:"asset_type,setor,family,segment",asset_type:"eq."+type,limit:500});catalogFilterCache.set(type,filters);}
+  if(!filters){filters=await neonRows("catalogo_filtros",{select:"asset_type,setor,subsetor,segmento,family,segment",asset_type:"eq."+type,limit:500});catalogFilterCache.set(type,filters);}
   const q=String(query.get("q")||"").replace(/[^\p{L}\p{N} ._-]/gu,"").slice(0,60).trim();
-  const sector=query.get("sector")||"",family=query.get("family")||"",segment=query.get("segment")||"";
-  const selected=filters.filter(row=>(!sector||row.setor===sector)&&(!family||row.family===family)&&(!segment||row.segment===segment));
+  const sector=query.get("sector")||"",family=query.get("family")||"",segment=query.get("segment")||"",subsetor=query.get("subsetor")||"";
+  const selected=filters.filter(row=>(!sector||row.setor===sector)&&(!family||row.family===family)&&(!segment||row.segment===segment)&&(!subsetor||row.subsetor===subsetor));
   const page=Math.max(1,Number(query.get("page")||1)),size=Math.min(100,Math.max(1,Number(query.get("page_size")||24)));
   const params={select:"*",asset_type:"eq."+type,order:"ticker.asc",offset:(page-1)*size,limit:size+1};
   const conditions=[];
@@ -71,8 +71,9 @@ async function neonCatalog(query,assetType,mapAsset){
     if(selected.some(row=>row.setor==null)&&values.length)conditions.push(`or(setor.is.null,setor.in.(${quoted}))`);
     else if(selected.some(row=>row.setor==null))params.setor="is.null";
     else if(values.length)params.setor=`in.(${quoted})`;
-    else return {data:[],has_more:false,sectors:[],families:[],segments:[]};
+    else return {data:[],has_more:false,sectors:[],subsetores:[],families:[],segments:[]};
   }
+  if(subsetor){const sq='"'+subsetor.replace(/["\\]/g,"")+'"';conditions.push(`subsetor.in.(${sq})`);}
   if(conditions.length===1&&conditions[0].startsWith("or("))params.or=conditions[0].slice(2);
   else if(conditions.length)params.and=`(${conditions.join(",")})`;
   const found=await neonRows("catalogo_ativos",params),rows=found.slice(0,size).map(mapAsset);
@@ -80,6 +81,7 @@ async function neonCatalog(query,assetType,mapAsset){
   const scope=filters.filter(row=>!sector||row.setor===sector);
   return {data:rows.map((row,i)=>({...row,logo_url:logos[i]||null})),has_more:found.length>size,
     sectors:[...new Set(filters.map(row=>row.setor).filter(Boolean))].sort(),
+    subsetores:[...new Set(scope.map(row=>row.subsetor).filter(Boolean))].sort(),
     families:[...new Set(scope.map(row=>row.family).filter(Boolean))].sort(),
     segments:[...new Set(scope.filter(row=>!family||row.family===family).map(row=>row.segment).filter(Boolean))].sort()};
 }
@@ -274,7 +276,7 @@ function assetIdentity(p,asset={}){
   const identity=$("#asset-identity");identity.replaceChildren();const logo=asset.logo_url||p.logo_url,mark=document.createElement("span");mark.className="asset-logo badge-"+p.asset_type;mark.textContent=badgeText(p);
   if(typeof logo==="string"&&(logo.startsWith("https://")||logo.startsWith("./assets/logos/"))){const image=document.createElement("img");image.src=logo;image.alt="";image.referrerPolicy="no-referrer";image.loading="lazy";image.onerror=()=>image.remove();mark.append(image);}identity.append(mark);
   $("#asset-title").textContent=p.ticker+" • "+(types[p.asset_type]||p.asset_type);
-  $("#asset-subtitle").textContent=(p.asset_type==="fii"?[asset.name||p.name,asset.family||p.family,asset.segment||p.segment,asset.classification_status||p.classification_status]:[asset.name||p.name,asset.classification?.sector||p.sector,asset.classification?.subsector||p.subsector]).filter(Boolean).join(" • ")||"Dados da carteira e do mercado";
+  $("#asset-subtitle").textContent=(p.asset_type==="fii"?[asset.name||p.name,asset.family||p.family,asset.segment||p.segment,asset.classification_status||p.classification_status]:[asset.name||p.name,asset.classification?.sector||asset.setor||p.setor,asset.classification?.subsector||asset.subsetor||p.subsetor,asset.segmento||p.segmento]).filter(Boolean).join(" • ")||"Dados da carteira e do mercado";
   const price=asset.price??p.price??quotes[assetKey(p)]?.price,updated=String(asset.updated_at||"");$("#asset-current-price").textContent=price!=null?money.format(Number(price)):"Indisponível";$("#asset-price-reference").textContent=/^\d{4}-\d{2}-\d{2}/.test(updated)?"Referência: "+displayDate(updated):"Cotação e referência retornadas pela API";
 }
 function assetIndicators(p,asset){
