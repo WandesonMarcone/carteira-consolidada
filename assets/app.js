@@ -44,7 +44,17 @@ function stockValuationIndicators(rows,price,quote={}){
   const lpa=latest("LPA"),vpa=latest("VPA"),roe=latest("ROE"),n=Number(price),validPrice=price!=null&&Number.isFinite(n)&&n>0;
   const derived={LPA:lpa?.valor,VPA:vpa?.valor,ROE:roe?Number(roe.valor)*100:null,PL:validPrice&&Number(lpa?.valor)>0?n/Number(lpa.valor):null,PVP:validPrice&&Number(vpa?.valor)>0?n/Number(vpa.valor):null};
   const source={LPA:lpa,VPA:vpa,ROE:roe,PL:lpa,PVP:vpa};
-  const fromQuote={DY:quote?.dy,PL:quote?.pl,PVP:quote?.pvp,ROE:quote?.roe,VPA:quote?.vpa,LPA:quote?.lpa},indicators={},sources={};
+  // DY e ROE chegam de cotacoes_acoes como FRAÇÃO (ex.: DY 0,0796 e ROE
+  // 0,2137 no ITUB4 em 08/12/2026) — verificado no Neon em 10/12/2026:
+  // max(dy)=0,6044 e max(roe)=0,6817 em toda a view, nenhuma linha acima
+  // de 1. A ficha exibe esses indicadores com o sufixo "%" sem converter,
+  // por isso mostrava 0,08% e 0,21% em vez de 7,96% e 21,37%. O caminho
+  // derivado (indicadores_valuation, também FRACAO) já multiplicava por
+  // 100, mas perdia para a cotação, que é consultada primeiro. Aqui a
+  // cotação passa pela mesma conversão, e o objeto de indicadores fica
+  // sempre em pontos percentuais, como os testes já esperavam.
+  const fracaoParaPercentual=value=>{const n=Number(value);return Number.isFinite(n)?n*100:null;};
+  const fromQuote={DY:fracaoParaPercentual(quote?.dy),PL:quote?.pl,PVP:quote?.pvp,ROE:fracaoParaPercentual(quote?.roe),VPA:quote?.vpa,LPA:quote?.lpa},indicators={},sources={};
   for(const key of Object.keys(fromQuote)){
     if(fromQuote[key]!=null&&fromQuote[key]!==""){indicators[key]=fromQuote[key];sources[key]="Fonte: dados de mercado";}
     else if(derived[key]!=null){indicators[key]=derived[key];sources[key]="Fundamento anual "+String(source[key]?.periodo_fim||"").slice(0,10)+(key==="PL"||key==="PVP"?" • preço atual":"");}
