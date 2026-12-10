@@ -20,3 +20,11 @@ com as colunas `version` e `aplicada_em`).
   - Os 3 arquivos legados `20261204_catalogo_evidencias.sql`,
     `20261204_catalogo_evidencias_canonicas.sql` e
     `20261204_catalogo_paginado.sql` foram apagados — não reaplicar.
+
+- `20261210_proventos.sql` — view `carteira_api.proventos` sobre
+  `public.proventos_ativos` (tela/agenda de dividendos), com o nome do
+  ativo via `catalogo_ativos` + GRANT. Fonte hoje: só Yahoo Finance
+  (complementar), 471 linhas / 27 ações em 10/12/2026, 0 FII e 0 data
+  de pagamento — a view expõe só o que existe.
+  - Registro no ledger: versão `20261210_proventos`.
+  - Aplicação no Neon de produção é um passo separado, fora desta PR.
