@@ -14,6 +14,9 @@ jobs:
           node-version: '22'
       - run: node --input-type=module --check < assets/app.js
       - run: node --input-type=module --check < assets/workspace.js
+      - run: node --input-type=module --check < assets/dcf.js
       - run: node --check assets/theme.js
       - run: node tests/test_logo_raiz.mjs
+      - run: node tests/test_dcf.mjs
+      - run: node tests/test_asset_indicators.mjs
       - run: python3 -m unittest discover -s tests -v

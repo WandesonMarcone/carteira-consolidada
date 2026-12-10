@@ -17,6 +17,19 @@ assert.equal(valuation.indicators.LPA,4.65);
 assert.equal(valuation.indicators.ROE,87);
 assert(Math.abs(valuation.indicators.PL-36.65/4.65)<0.001);
 assert(valuation.sources.PL.includes('2025-12-31'));
+// Bug de unidade (print ITUB4: DY 0,08% e ROE 0,21%): a cotação traz DY/ROE
+// como fração (dy 0,0796, roe 0,2137 em 08/12/2026) e a ficha exibe "%".
+// O indicador derivado já multiplicava por 100, mas perdia para a cotação.
+const withQuote=context.stockValuationIndicators([
+  {indicador:'LPA',valor:4.65,periodo_fim:'2025-12-31',periodicidade:'ANUAL'},
+  {indicador:'VPA',valor:5.349,periodo_fim:'2025-12-31',periodicidade:'ANUAL'},
+  {indicador:'ROE',valor:0.87,periodo_fim:'2025-12-31',periodicidade:'ANUAL'},
+],36.65,{dy:0.0796,roe:0.2137,pl:8.1,pvp:1.2,vpa:5.349,lpa:4.65});
+assert(Math.abs(withQuote.indicators.DY-7.96)<0.01, 'DY da cotação em fração vira 7,96%');
+assert(Math.abs(withQuote.indicators.ROE-21.37)<0.01, 'ROE da cotação em fração vira 21,37%');
+assert(Math.abs(withQuote.indicators.PL-8.1)<0.001, 'P/L da cotação não muda');
+context.assetIndicators({asset_type:'stock'},{indicators:withQuote.indicators,indicator_sources:withQuote.sources,share_capital:{}});
+assert(node.innerHTML.includes('7,96%')&&node.innerHTML.includes('21,37%'), 'ficha exibe DY 7,96% e ROE 21,37%');
 context.assetIndicators({asset_type:'stock'},{indicators:valuation.indicators,indicator_sources:valuation.sources,share_capital:{}});
 assert(node.innerHTML.includes('Lucro por ação')&&node.innerHTML.includes('2025-12-31'));
 context.assetIndicators({asset_type:'fii'},{indicators:{DY:null,PL:null,VPA:9.5,MONTHLY_DIVIDEND:null}});

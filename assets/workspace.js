@@ -1,11 +1,12 @@
 // Navegação e painéis da Carteira. Não armazena dados privados fora da sessão.
+import { calcularDCF, derivarCrescimento, upsideDownside } from "./dcf.js";
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"});
 const fmt = new Intl.NumberFormat("pt-BR",{maximumFractionDigits:4});
 const titles = {dashboard:"Visão geral",carteira:"Minha carteira",patrimonio:"Patrimônio",rentabilidade:"Rentabilidade",transacoes:"Transações",composicao:"Composição",metodologias:"Metodologias para ações",mercado:"Mercado",ativo:"Análise do ativo"};
 // Escopo acordado para valuation de ações; evita expor metodologias não solicitadas.
-const methods = {GRAHAM:"Graham",BAZIN:"Bazin",GORDON_DDM:"Gordon",LUCRO_PROJETADO:"Projeção de lucros",PETER_LYNCH_PEG:"Peter Lynch",MULTIPLOS_PARES:"Múltiplos do setor"};
+const methods = {GRAHAM:"Graham",BAZIN:"Bazin",GORDON_DDM:"Gordon",LUCRO_PROJETADO:"Projeção de lucros",PETER_LYNCH_PEG:"Peter Lynch",MULTIPLOS_PARES:"Múltiplos do setor",FLUXO_CAIXA_DESCONTADO:"Fluxo de caixa descontado (DCF)"};
 const visibleMethods = new Set(Object.keys(methods));
 let actions, revision=0, catalogRevision=0, catalogClass="stock", catalogPage=1, catalogRows=[], catalogLoaded=false, currentPage="";
 function route(){
@@ -56,13 +57,28 @@ async function searchMethods(e){
   const annual=derived.filter(x=>["ANUAL","DFP"].includes(String(x.periodicidade).toUpperCase()));
   const series=key=>annual.filter(x=>String(x.indicador).toUpperCase()===key&&x.valor!=null&&Number.isFinite(Number(x.valor))).sort((a,b)=>String(a.periodo_fim).localeCompare(String(b.periodo_fim)));
   const latest=key=>series(key).at(-1);
+  // DCF (Ward): lucro líquido anual vem dos fatos contábeis (fundamentos),
+  // ROE e payout dos indicadores derivados — ambos gravados como FRAÇÃO
+  // no Neon (unidade FRACAO), por isso a conversão usa a unidade e não
+  // um palpite de escala (o payout pode passar de 100%, ex.: ITUB4 2025).
+  const asPercent=row=>row==null?null:String(row.unidade||"").toUpperCase()==="FRACAO"?Number(row.valor)*100:Number(row.valor);
+  const seriesFact=key=>observed.filter(x=>["ANUAL","DFP"].includes(String(x.periodicidade).toUpperCase())&&String(x.metrica).toUpperCase()===key&&x.valor!=null&&Number.isFinite(Number(x.valor))).sort((a,b)=>String(a.periodo_fim).localeCompare(String(b.periodo_fim)));
+  const llSeries=seriesFact("LUCRO_LIQUIDO");
+  const roeLatest=latest("ROE"), payoutSeries=series("PAYOUT");
+  const payoutMedio=payoutSeries.length?payoutSeries.slice(-5).reduce((s,x)=>s+asPercent(x),0)/Math.min(5,payoutSeries.length):null;
+  const roePercent=asPercent(roeLatest);
+  const sharesFacts=seriesFact("ACOES_CIRCULACAO_EX_TESOURARIA");
+  const sharesExTesouraria=sharesFacts.at(-1)?.valor!=null?Number(sharesFacts.at(-1).valor):null;
+  const dilutedShares=latest("ACOES_MEDIA_DILUIDA")?.valor!=null?Number(latest("ACOES_MEDIA_DILUIDA").valor):null;
+  const growthSuggested=derivarCrescimento(roePercent,payoutMedio);
   const presets=(key,values)=>'<div class="preset-row" aria-label="Sugestões">'+values.map(v=>'<button class="secondary" type="button" data-preset="'+key+'" data-value="'+v+'">'+v+'%</button>').join("")+'</div>';
   const input=(key,label,value="",min="",max="",step="any")=>'<label>'+esc(label)+'<input data-param="'+key+'" type="number" step="'+step+'" '+(min!==""?'min="'+min+'" ':'')+(max!==""?'max="'+max+'" ':'')+'value="'+value+'"></label>';
   for(const r of rows){
     const card=document.createElement("article");card.className="valuation method-card";
     card.innerHTML='<span>'+esc(methods[r.metodo]||r.metodo)+'</span><strong>'+esc(r.status.replaceAll("_"," "))+'</strong>'+(r.anos_disponiveis!=null?'<span>Histórico: '+esc(r.anos_disponiveis)+' exercícios</span>':'')+(r.campos_ausentes?.length?'<span>Dados faltantes: '+esc(printable(r.campos_ausentes))+'</span>':'')+'<span>'+esc(r.observacao||"")+'</span>';
     $("#method-cards").append(card);
-    let base={},formula="",calculate=null,body="",key=r.metodo.toLowerCase();
+    let base={},formula="",calculate=null,body="",key=r.metodo.toLowerCase(),dcfResult=null,dcfDefaults=null;
+    const numStr=(v,d=2)=>v==null||!Number.isFinite(Number(v))?"":Number(v).toFixed(d);
     const lpa=latest("LPA"),vpa=lpa&&series("VPA").find(x=>x.periodo_fim===lpa.periodo_fim),dpa=latest("DPA"),payout=latest("PAYOUT"),growthHistorical=latest("CRESCIMENTO_LPA_5A");
     if(r.metodo==="GRAHAM"&&lpa&&vpa&&Number(lpa.valor)>0&&Number(vpa.valor)>0){
       base={period:lpa.periodo_fim,lpa:Number(lpa.valor),vpa:Number(vpa.valor)};formula="√(22,5 × LPA × VPA)";calculate=()=>Math.sqrt(22.5*base.lpa*base.vpa);
@@ -77,15 +93,65 @@ async function searchMethods(e){
       base={period:lpa.periodo_fim,lpa:Number(lpa.valor),crescimento_historico:growthHistorical?Number(growthHistorical.valor)*100:null};formula="LPA × crescimento esperado (%) ÷ PEG desejado";body=presets("growth",[5,10,15,20,25])+input("growth","Crescimento anual esperado (%)","",0,200)+input("peg","PEG desejado",1,0.1,10,0.1)+"<p>O crescimento é uma premissa editável; o histórico aparece como referência, não como previsão.</p>";calculate=v=>v.growth>0&&v.peg>0?base.lpa*v.growth/v.peg:null;
     }else if(r.metodo==="MULTIPLOS_PARES"&&lpa&&vpa&&Number(lpa.valor)>0&&Number(vpa.valor)>0){
       base={period:lpa.periodo_fim,lpa:Number(lpa.valor),vpa:Number(vpa.valor)};formula="média de (LPA × P/L comparável) e (VPA × P/VP comparável)";body+="<p>Informe os múltiplos de empresas do mesmo setor. Comparação automática de pares ainda depende de completar o catálogo setorial.</p>"+input("pe","P/L de referência do setor","",0,100,0.1)+input("pb","P/VP de referência do setor","",0,50,0.1);calculate=v=>v.pe>0&&v.pb>0?(base.lpa*v.pe+base.vpa*v.pb)/2:null;
+    }else if(r.metodo==="FLUXO_CAIXA_DESCONTADO"&&llSeries.length){
+      // DCF do Ward: projeta o lucro líquido a g = ROE × (1 − payout) e
+      // desconta à taxa r, com perpétuo e preço por ação. Só para ações
+      // (a trava de classe já existe no início de searchMethods).
+      const lastLl=llSeries.at(-1),llBaseBi=Number(lastLl.valor)/1e9;
+      const sharesFallback=asset?.share_capital?.company_shares!=null?Number(asset.share_capital.company_shares):null;
+      const sharesDefault=sharesExTesouraria??sharesFallback;
+      const sharesSource=sharesExTesouraria!=null?"ações em circulação ex-tesouraria (fundamentos, "+String(sharesFacts.at(-1).periodo_fim).slice(0,10)+")":sharesFallback!=null?"total de ações da empresa (capital_acoes — inclui tesouraria; confira antes de usar)":null;
+      const sharesWarning=dilutedShares&&sharesDefault&&(sharesDefault<dilutedShares*0.1||sharesDefault>dilutedShares*10)?"Atenção: o nº de ações diverge da média diluída ("+fmt.format(dilutedShares)+") — confira antes de usar; o preço por ação depende diretamente dele. O valor NÃO foi corrigido automaticamente.":"";
+      base={period:lastLl.periodo_fim,ll_ultimo_exercicio:Number(lastLl.valor),ll_historico:llSeries.slice(-5).map(x=>({periodo:x.periodo_fim,lucro_liquido:Number(x.valor)}))};
+      formula="LL projetado a g = ROE × (1 − payout), descontado a r, + perpétuo";
+      const llRows=llSeries.slice(-5).map((x,i,arr)=>{const prev=arr[i-1],yoy=prev&&Number(prev.valor)>0?(Number(x.valor)/Number(prev.valor)-1)*100:null;return "<tr><td>"+esc(String(x.periodo_fim).slice(0,4))+"</td><td>"+money.format(Number(x.valor))+"</td><td>"+(yoy==null?"—":(yoy>=0?"+":"")+fmt.format(yoy)+"%")+"</td></tr>";}).join("");
+      dcfDefaults={payout:numStr(payoutMedio),roe:numStr(roePercent),growth:numStr(growthSuggested),rate:"20",perpetuity:"3",llBase:numStr(llBaseBi,4),years:"5",shares:sharesDefault==null?"":String(Math.round(sharesDefault)),margin:"0"};
+      body='<p>Lucro líquido histórico (DFP, anual):</p><table><thead><tr><th>Exercício</th><th>Lucro líquido</th><th>Var. anual</th></tr></thead><tbody>'+llRows+'</tbody></table>'
+        +'<p>Crescimento sugerido = ROE × (1 − payout médio) = '+(growthSuggested==null?"indisponível":fmt.format(growthSuggested)+"%")+'. Edite qualquer premissa; o cálculo usa o crescimento digitado.</p>'
+        +input("payout","Payout médio (%)",dcfDefaults.payout,0,300)
+        +input("roe","ROE (%)",dcfDefaults.roe,-100,200)
+        +input("growth","Crescimento esperado g (%)",dcfDefaults.growth,-99,99)
+        +input("rate","Taxa de desconto r (%) — Ward usa 20%",dcfDefaults.rate,0,100)
+        +input("perpetuity","Crescimento na perpetuidade (%)",dcfDefaults.perpetuity,0,20)
+        +input("llBase","Lucro líquido do último exercício (R$ bilhões)",dcfDefaults.llBase,0,"")
+        +'<label>Horizonte da projeção<select data-param="years"><option value="5" selected>5 anos</option><option value="3">3 anos</option></select></label>'
+        +input("shares","Ações ex-tesouraria",dcfDefaults.shares,0,"")
+        +(sharesSource?'<p class="data-note">Ações: '+esc(sharesSource)+'.</p>':'<p class="data-warning">Nº de ações não encontrado no Neon — informe manualmente; sem ele não há preço por ação.</p>')
+        +(sharesWarning?'<p class="data-warning">'+esc(sharesWarning)+'</p>':'')
+        +'<div class="dcf-projection"></div>';
+      calculate=v=>{const result=calcularDCF({lucroBase:v.llBase*1e9,crescimentoPercent:v.growth,descontoPercent:v.rate,crescimentoPerpetuoPercent:v.perpetuity,anos:Math.round(v.years),acoes:v.shares});dcfResult=result;return result?result.precoAcao:null;};
     }
     if(!calculate){card.querySelector("strong").textContent="Dados insuficientes";card.insertAdjacentHTML("beforeend","<p>Faltam indicadores históricos compatíveis para calcular este método.</p>");continue;}
     card.querySelector("strong").textContent="Simulação disponível";
     const box=document.createElement("div");box.innerHTML='<p>Base: '+esc(base.period||base.periodos+' exercícios')+' • '+esc(formula)+'</p>'+body+presets("margin",[0,10,20,30])+input("margin","Margem de segurança (%)",0,0,99)+ '<p class="ceiling"></p><button class="secondary" type="button">Salvar premissas e preço</button><p class="message" role="status"></p>';card.append(box);
-    const params=()=>Object.fromEntries([...box.querySelectorAll("[data-param]")].map(el=>[el.dataset.param,el.tagName==="SELECT"?el.value:el.value.trim()===""?NaN:Number(el.value)]));
+    const params=()=>Object.fromEntries([...box.querySelectorAll("[data-param]")].map(el=>[el.dataset.param,el.tagName==="SELECT"?(el.value.trim()!==""&&Number.isFinite(Number(el.value))?Number(el.value):el.value):el.value.trim()===""?NaN:Number(el.value)]));
     const calc=()=>{const v=params(),needsDividend=key==="lucro_projetado"&&v.basis==="dividend";if(Object.entries(v).some(([k,x])=>k==="basis"||(k==="yield"&&!needsDividend)||(k==="pe"&&needsDividend)?false:!Number.isFinite(x))||v.margin<0||v.margin>99)return null;const fair=calculate(v);return Number.isFinite(fair)&&fair>0?{fair,ceiling:fair*(1-v.margin/100),v}:null;};
     const update=()=>{const c=calc();box.querySelector(".ceiling").textContent=c?"Valor de referência: "+money.format(c.fair)+" • Preço com margem: "+money.format(c.ceiling):"Preencha premissas válidas para ver o resultado.";box.querySelector("button[type=button]:not([data-preset])").disabled=!c;const dividend=box.querySelector(".projected-dividend");if(dividend){const v=params(), projected=base.lpa_medio_5a*(1+v.growth/100)**v.years,dpaProjected=projected*v.payout/100,yieldCeiling=Number.isFinite(v.yield)&&v.yield>0?dpaProjected/(v.yield/100):null;dividend.textContent=Number.isFinite(projected)&&Number.isFinite(v.payout)?"LPA projetado: "+money.format(projected)+" • DPA projetado: "+money.format(dpaProjected)+(yieldCeiling?" • Preço-teto por yield: "+money.format(yieldCeiling):""):"";}};
     box.querySelectorAll("input,select").forEach(el=>{el.oninput=update;el.onchange=update;});box.querySelectorAll("[data-preset]").forEach(button=>button.onclick=()=>{const field=box.querySelector('[data-param="'+button.dataset.preset+'"]');if(field){field.value=button.dataset.value;update();}});update();
     box.querySelector("button[type=button]:not([data-preset])").onclick=async()=>{const c=calc();if(!c)return;try{await actions.saveValuation(p,key,c.ceiling,{formula,...base,...c.v});box.querySelector(".message").textContent="Premissas e valor salvos.";}catch{box.querySelector(".message").textContent="Não foi possível salvar. Verifique se a migração de valuation foi aplicada.";}};
+    if(key==="fluxo_caixa_descontado"){
+      // Cobertura real do DCF: o status reflete os dados que o Neon de
+      // fato devolveu para este ticker, não o stub de /coverage (que
+      // sempre retorna lista vazia e marcaria tudo como "SIMULAÇÃO").
+      const filled=llSeries.length>0&&roePercent!=null&&payoutMedio!=null&&sharesExTesouraria!=null;
+      card.querySelector("strong").textContent=filled?"Disponível — dados do Neon":"Disponível — preencha os dados ausentes";
+      const saveButton=box.querySelector("button[type=button]:not([data-preset])");saveButton.textContent="Salvar Preço Teto";
+      const resetButton=document.createElement("button");resetButton.className="secondary";resetButton.type="button";resetButton.textContent="Reset";
+      resetButton.onclick=()=>{for(const [param,value] of Object.entries(dcfDefaults)){const field=box.querySelector('[data-param="'+param+'"]');if(field)field.value=value;}update();renderDcf();};
+      saveButton.after(resetButton);
+      const renderDcf=()=>{const out=box.querySelector(".dcf-projection");if(!out)return;const c=calc();if(!c||!dcfResult){out.innerHTML="<p>Preencha premissas válidas para ver a projeção.</p>";return;}
+        const rows=dcfResult.projecao.map(row=>"<tr><td>Ano "+row.ano+"</td><td>"+money.format(row.lucro)+"</td><td>"+money.format(row.vpl)+"</td></tr>").join("");
+        const upside=asset?.price!=null?upsideDownside(dcfResult.precoAcao,Number(asset.price)):null;
+        const marketCap=asset?.price!=null&&Number.isFinite(Number(c.v.shares))?Number(asset.price)*Number(c.v.shares):null;
+        out.innerHTML='<table><thead><tr><th>Projeção</th><th>Lucro líquido</th><th>VPL</th></tr></thead><tbody>'+rows
+          +'<tr><td>Perpétuo ('+fmt.format(Number(c.v.perpetuity))+'%)</td><td>'+money.format(dcfResult.valorTerminal)+'</td><td>'+money.format(dcfResult.vplTerminal)+'</td></tr>'
+          +'<tr><td><strong>Valor total</strong></td><td></td><td><strong>'+money.format(dcfResult.valorTotal)+'</strong></td></tr></tbody></table>'
+          +'<p>Preço por ação: <strong>'+money.format(dcfResult.precoAcao)+'</strong>'+(upside==null?"":" • Upside/downside vs cotação "+money.format(Number(asset.price))+": <strong>"+(upside>=0?"+":"")+fmt.format(upside)+"%</strong>")+"</p>"
+          +(marketCap!=null?"<p>Market cap (cotação × ações ex-tesouraria): "+money.format(marketCap)+".</p>":"");};
+      box.querySelectorAll("input,select").forEach(el=>{el.addEventListener("input",renderDcf);el.addEventListener("change",renderDcf);});
+      box.querySelectorAll("[data-preset]").forEach(button=>button.addEventListener("click",renderDcf));
+      renderDcf();
+    }
     try{const saved=await actions.personalValuation(p,key);if(ticket!==revision)return;if(saved?.ceiling_price!=null)box.querySelector(".message").textContent="Valor salvo anteriormente: "+money.format(saved.ceiling_price)+" • premissas: "+JSON.stringify(saved.assumptions||{});}catch{}
   }
 }
