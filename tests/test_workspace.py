@@ -28,7 +28,7 @@ class WorkspaceTest(unittest.TestCase):
     def test_navigation_matches_screens(self):
         self.assertTrue(self.page.pages.issubset(self.page.screens))
         self.assertEqual(self.page.screens - self.page.pages, {"ativo"})
-        self.assertEqual(len(self.page.pages), 8)
+        self.assertEqual(len(self.page.pages), 9)
     def test_static_dom_references(self):
         code = "\n".join((ROOT / p).read_text() for p in ["assets/app.js", "assets/workspace.js"])
         ids = set(re.findall(r'\$\("#([^"]+)"\)', code))
