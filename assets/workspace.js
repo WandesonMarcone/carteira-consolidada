@@ -1,26 +1,28 @@
 // Navegação e painéis da Carteira. Não armazena dados privados fora da sessão.
 import { calcularDCF, derivarCrescimento, upsideDownside } from "./dcf.js";
+import { splitProventos, totaisPorTicker, resumoCobertura, resumirProventosRecebidos, hojeISO } from "./proventos.js";
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"});
 const fmt = new Intl.NumberFormat("pt-BR",{maximumFractionDigits:4});
-const titles = {dashboard:"Visão geral",carteira:"Minha carteira",patrimonio:"Patrimônio",rentabilidade:"Rentabilidade",transacoes:"Transações",composicao:"Composição",metodologias:"Metodologias para ações",mercado:"Mercado",ativo:"Análise do ativo"};
+const titles = {dashboard:"Visão geral",carteira:"Minha carteira",patrimonio:"Patrimônio",rentabilidade:"Rentabilidade",transacoes:"Transações",composicao:"Composição",metodologias:"Metodologias para ações",mercado:"Mercado",ativo:"Análise do ativo",proventos:"Proventos e dividendos"};
 // Escopo acordado para valuation de ações; evita expor metodologias não solicitadas.
 const methods = {GRAHAM:"Graham",BAZIN:"Bazin",GORDON_DDM:"Gordon",LUCRO_PROJETADO:"Projeção de lucros",PETER_LYNCH_PEG:"Peter Lynch",MULTIPLOS_PARES:"Múltiplos do setor",FLUXO_CAIXA_DESCONTADO:"Fluxo de caixa descontado (DCF)"};
 const visibleMethods = new Set(Object.keys(methods));
-let actions, revision=0, catalogRevision=0, catalogClass="stock", catalogPage=1, catalogRows=[], catalogLoaded=false, currentPage="";
+let actions, revision=0, catalogRevision=0, catalogClass="stock", catalogPage=1, catalogRows=[], catalogLoaded=false, currentPage="", incomeRevision=0;
 function route(){
   const hash=location.hash.slice(1),assetRoute=hash.startsWith("ativo/"),page=assetRoute?"ativo":Object.hasOwn(titles,hash)?hash:"dashboard",entered=page!==currentPage;currentPage=page;
   if(entered&&page==="ativo")window.scrollTo(0,0);
   document.querySelectorAll("[data-screen]").forEach(el=>el.hidden=el.dataset.screen!==page);
   document.querySelectorAll("[data-page]").forEach(el=>{if(el.dataset.page===page)el.setAttribute("aria-current","page");else el.removeAttribute("aria-current");});
   const active=actions?.getActiveAsset?.();$("#welcome-title").textContent=page==="ativo"&&active?active.ticker+" • "+(active.name||active.asset_type):titles[page];
-  const group=["carteira","patrimonio","rentabilidade","transacoes","composicao","ativo"].includes(page)?"carteira":page;
+  const group=["carteira","patrimonio","rentabilidade","transacoes","composicao","ativo","proventos"].includes(page)?"carteira":page;
   document.querySelectorAll("[data-nav]").forEach(el=>el.classList.toggle("selected",el.dataset.nav===group));
   if(page==="mercado"&&actions?.getUser()&&!catalogLoaded)loadCatalog();
   $("#new-position").hidden=!(page==="dashboard"||page==="carteira");$("#portfolio-performance").hidden=page==="rentabilidade"||page==="ativo";
   if(entered&&actions?.getUser()&&page==="rentabilidade")actions.openPerformance();
   if(entered&&actions?.getUser()&&page==="patrimonio")actions.openPerformance();
+  if(entered&&actions?.getUser()&&page==="proventos")loadProventos();
   if(page==="ativo"&&actions?.getUser()&&!actions.getActiveAsset?.())actions.restoreActiveAsset?.();
 }
 function table(headers, rows){return rows.length?"<table><thead><tr>"+headers.map(x=>"<th>"+esc(x)+"</th>").join("")+"</tr></thead><tbody>"+rows.map(r=>"<tr>"+r.map(x=>"<td>"+esc(x)+"</td>").join("")+"</tr>").join("")+"</tbody></table>":'<p class="empty">Nenhum registro disponível.</p>';}
@@ -33,6 +35,11 @@ export function renderWorkspace({positions,transactions,quotes,types,positionVal
   $("#dash-allocation").innerHTML=donut(list,total)+note; $("#full-allocation").innerHTML=bars(list,total)+note;
   $("#dash-transactions").innerHTML=table(["Ativo","Operação","Valor"],transactions.slice().reverse().slice(0,5).map(t=>[t.ticker,operationName(t.operation),money.format(transactionTotal(t))]));
   $("#transaction-table").innerHTML=table(["Data","Ativo","Operação","Quantidade","Valor"],transactions.slice().reverse().map(t=>[t.traded_at,t.ticker,operationName(t.operation),t.quantity??"—",money.format(transactionTotal(t))]));
+  // Proventos recebidos: lançamentos manuais (operação "dividend") nas
+  // transações — dinheiro real, diferente da soma por unidade do mercado.
+  const received=resumirProventosRecebidos((transactions||[]).filter(t=>t.operation==="dividend").map(t=>({ticker:t.ticker,traded_at:t.traded_at,total:transactionTotal(t)})));
+  const receivedEl=$("#income-received");
+  if(receivedEl)receivedEl.innerHTML=received.count?table(["Ativo","Eventos","Total recebido"],received.byTicker.map(x=>[x.ticker,String(x.count),money.format(x.total)]))+'<p class="data-note">Total recebido (lançamentos manuais): <strong>'+money.format(received.total)+'</strong> em '+received.count+' lançamento(s).</p>':'<p class="empty">Nenhum provento registrado manualmente. O formulário de transações ainda não oferece o lançamento de proventos.</p>';
 }
 function donut(items,total){
  if(!(total>0)||items.some(x=>x[1]<0))return bars(items,total);
@@ -157,6 +164,47 @@ async function searchMethods(e){
 }
 async function market(){const ticket=revision;$("#market-overview").textContent="Consultando…";try{const r=await actions.api("/api/v1/market/overview");if(ticket!==revision)return;const data=r.data;const flatten=(v,p="",depth=0)=>v!==null&&typeof v==="object"&&depth<5?Object.entries(v).flatMap(([k,x])=>flatten(x,p?p+" / "+k:k,depth+1)):[[p,printable(v)]];$("#market-overview").innerHTML=table(["Indicador","Valor"],data?flatten(data):[]);}catch(e){if(ticket===revision)$("#market-overview").textContent=e.message;}}
 
+// Proventos e dividendos (mercado): agenda de próximos pagamentos,
+// histórico por ativo e totais por ativo, a partir da view
+// carteira_api.proventos (Neon). A fonte hoje não informa data de
+// pagamento nem proventos futuros — a tela mostra isso explicitamente
+// em vez de inventar datas.
+function brDate(value){const s=String(value||"").slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return "N/D";const [y,m,d]=s.split("-");return d+"/"+m+"/"+y;}
+function incomeRow(ev){return [ev.ticker+(ev.nome?" • "+ev.nome:""),ev.tipoLabel,ev.valor==null?"N/D":money.format(ev.valor),brDate(ev.dataEx),ev.dataPagamento?brDate(ev.dataPagamento):"Não informada"];}
+function renderProventos(events, coverage){
+  const {agenda, pendentes, historico}=splitProventos(events, hojeISO());
+  const upcoming=[...agenda.map(ev=>[...incomeRow(ev),"Anunciado"]),...pendentes.map(ev=>[...incomeRow(ev),"Pagamento não informado"])];
+  $("#income-agenda").innerHTML=upcoming.length?table(["Ativo","Tipo","Valor por unidade","Data-ex","Pagamento","Situação"],upcoming):'<p class="empty">Nenhum pagamento futuro anunciado na fonte. A fonte atual (Yahoo Finance) não informa datas de pagamento nem proventos futuros — só o histórico de datas-ex.</p>';
+  $("#income-agenda-note").textContent=pendentes.length?pendentes.length+" pagamento(s) com data-ex passada e data de pagamento não informada pela fonte.":"";
+  const shown=historico.slice(0,200);
+  $("#income-history").innerHTML=shown.length?table(["Ativo","Tipo","Valor por unidade","Data-ex","Pagamento"],shown.map(incomeRow))+(historico.length>shown.length?'<p class="data-note">Exibindo os '+shown.length+' mais recentes de '+historico.length+'.</p>':""):'<p class="empty">Nenhum provento no período e filtros selecionados.</p>';
+  const totals=totaisPorTicker(events);
+  $("#income-totals").innerHTML=totals.length?table(["Ativo","Eventos","Soma por unidade"],totals.map(x=>[x.ticker+(x.nome?" • "+x.nome:""),String(x.count),money.format(x.total)])):'<p class="empty">Nenhum provento no período e filtros selecionados.</p>';
+  const c=coverage||resumoCobertura(events);
+  $("#income-source").textContent=events.length?("Fonte: Neon (view carteira_api.proventos) • "+c.total+" evento(s) de "+c.tickers+" ativo(s) • data-ex de "+(c.exMin?brDate(c.exMin):"—")+" a "+(c.exMax?brDate(c.exMax):"—")+" • última coleta: "+(c.coletadoMax?brDate(c.coletadoMax):"não informada")+" • "+c.semPagamento+" de "+c.total+" sem data de pagamento informada."):"Fonte: Neon (view carteira_api.proventos). Nenhum provento no período — FIIs ainda não têm dados na fonte.";
+}
+async function loadProventos(){
+  if(!actions?.getUser())return;
+  const ticket=++incomeRevision;
+  const search=$("#income-search").value.trim(), classe=$("#income-class").value, days=$("#income-days").value;
+  $("#income-retry").hidden=true;$("#income-status").textContent="Consultando proventos…";
+  try{
+    const params=new URLSearchParams({days});
+    if(classe)params.set("asset_type",classe);
+    if(search)params.set("q",search);
+    const response=await actions.api("/api/v1/income?"+params.toString());
+    if(ticket!==incomeRevision||!actions.getUser())return;
+    const events=Array.isArray(response.data)?response.data:[];
+    renderProventos(events, response.coverage||resumoCobertura(events));
+    $("#income-status").textContent="";
+  }catch(e){
+    if(ticket!==incomeRevision||!actions.getUser())return;
+    $("#income-retry").hidden=false;
+    $("#income-status").textContent="Proventos temporariamente indisponíveis. "+e.message;
+    renderProventos([], resumoCobertura([]));
+  }
+}
+
 // Catálogo paginado: somente dados fornecidos pelo Robô, sem lista inventada.
 async function loadCatalog(){
   if(!actions?.getUser())return;
@@ -219,6 +267,7 @@ function setupCatalog(){
 export function setupWorkspace(opts){
   actions=opts;setupCatalog();window.addEventListener("hashchange",route);route();
   $("#position-search").oninput=opts.render;$("#position-filter").onchange=opts.render;$("#method-search").onsubmit=searchMethods;$("#market-refresh").onclick=market;
+  let incomeTimer;$("#income-search").oninput=()=>{clearTimeout(incomeTimer);incomeTimer=setTimeout(loadProventos,300);};$("#income-class").onchange=loadProventos;$("#income-days").onchange=loadProventos;$("#income-retry").onclick=loadProventos;
   document.querySelectorAll(".history-trigger").forEach(button=>button.onclick=async()=>{button.disabled=true;button.textContent="Consultando…";await opts.openPerformance();button.disabled=false;button.textContent="Atualizar gráfico";});
 }
-export function resetWorkspace(){revision++;catalogRevision++;catalogLoaded=false;catalogRows=[];catalogPage=1;$("#catalog-list").replaceChildren();$("#catalog-status").textContent="";$("#profile-email").textContent="";for(const id of ["dash-return","dash-wealth","dash-history-status","dash-transactions","method-cards","method-quote","method-facts","method-status","market-overview","wealth-inline","wealth-status","return-status","twr-inline","xirr-inline","dash-allocation","full-allocation","transaction-table","positions-list","transactions-list"])$("#"+id)?.replaceChildren();document.querySelectorAll("dialog[open]").forEach(d=>d.close());location.hash="dashboard";}
+export function resetWorkspace(){revision++;catalogRevision++;incomeRevision++;catalogLoaded=false;catalogRows=[];catalogPage=1;$("#catalog-list").replaceChildren();$("#catalog-status").textContent="";$("#profile-email").textContent="";$("#income-retry").hidden=true;for(const id of ["dash-return","dash-wealth","dash-history-status","dash-transactions","method-cards","method-quote","method-facts","method-status","market-overview","wealth-inline","wealth-status","return-status","twr-inline","xirr-inline","dash-allocation","full-allocation","transaction-table","positions-list","transactions-list","income-agenda","income-history","income-totals","income-received","income-status","income-source","income-agenda-note"])$("#"+id)?.replaceChildren();document.querySelectorAll("dialog[open]").forEach(d=>d.close());location.hash="dashboard";}
