@@ -135,4 +135,22 @@ const vpaZerado = avaliarCobertura({
 assert.equal(porMetodo(vpaZerado).GRAHAM.status, 'DADOS_INSUFICIENTES', 'VPA zerado no período do LPA bloqueia o Graham');
 assert.deepEqual(porMetodo(vpaZerado).GRAHAM.campos_ausentes, ['VPA anual']);
 
+// Valor nulo no Neon não conta como zero nem como presente: uma linha
+// de ROE nula não libera o DCF, e um LPA nulo não conta como exercício.
+const nulo = avaliarCobertura({
+  derived: [
+    ind('lpa', '2025-12-31', 2.0), ind('vpa', '2025-12-31', 10.0),
+    ind('dpa', '2025-12-31', 1.0), ind('payout', '2025-12-31', 0.5),
+    ind('roe', '2025-12-31', null),
+  ],
+  facts: [
+    fato('lucro_liquido', '2025-12-31', 1000000000),
+    fato('acoes_circulacao_ex_tesouraria', '2025-12-31', 100000000),
+  ],
+  price: 20, pl: 10,
+});
+assert.equal(porMetodo(nulo).FLUXO_CAIXA_DESCONTADO.status, 'DADOS_INSUFICIENTES', 'ROE nulo não libera o DCF');
+assert.deepEqual(porMetodo(nulo).FLUXO_CAIXA_DESCONTADO.campos_ausentes, ['ROE anual']);
+assert.equal(porMetodo(nulo).GRAHAM.status, 'DISPONIVEL', 'demais métodos com dados seguem disponíveis');
+
 console.log('Cobertura real confirmada (ITUB4 completa, SANB4 parcial do Neon, vazio, bordas).');
