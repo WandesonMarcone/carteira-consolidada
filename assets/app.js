@@ -42,9 +42,16 @@ function badgeText(p){return p.asset_type==="fii"?p.ticker:String(p.ticker||"").
 function stockValuationIndicators(rows,price,quote={}){
   const annual=(rows||[]).filter(row=>["ANUAL","DFP"].includes(String(row.periodicidade).toUpperCase())&&row.valor!=null&&Number.isFinite(Number(row.valor))).sort((a,b)=>String(b.periodo_fim).localeCompare(String(a.periodo_fim)));
   const latest=key=>annual.find(row=>String(row.indicador).toUpperCase()===key);
-  const lpa=latest("LPA"),vpa=latest("VPA"),roe=latest("ROE"),n=Number(price),validPrice=price!=null&&Number.isFinite(n)&&n>0;
+  const lpa=latest("LPA"),roe=latest("ROE"),n=Number(price),validPrice=price!=null&&Number.isFinite(n)&&n>0;
+  // O VPA acompanha o período do LPA, como na Metodologias (o Graham usa
+  // o VPA do mesmo periodo_fim do LPA); sem VPA nesse período, usa o
+  // anual mais recente — sempre com o período exibido na fonte.
+  const vpa=lpa?(annual.find(row=>String(row.indicador).toUpperCase()==="VPA"&&String(row.periodo_fim)===String(lpa.periodo_fim))||latest("VPA")):latest("VPA");
   const derived={LPA:lpa?.valor,VPA:vpa?.valor,ROE:roe?Number(roe.valor)*100:null,PL:validPrice&&Number(lpa?.valor)>0?n/Number(lpa.valor):null,PVP:validPrice&&Number(vpa?.valor)>0?n/Number(vpa.valor):null};
   const source={LPA:lpa,VPA:vpa,ROE:roe,PL:lpa,PVP:vpa};
+  const exercicio=row=>row?.periodo_fim?String(row.periodo_fim).slice(0,4):"N/D";
+  const fonteAnual=key=>"Fundamento anual — exercício "+exercicio(source[key])+((key==="PL"||key==="PVP")?" • preço atual":"");
+  const fonteCotacao=key=>key==="LPA"?"Yahoo Finance — últimos 12 meses":key==="VPA"?"Yahoo Finance — último balanço":"Fonte: dados de mercado";
   // DY e ROE chegam de cotacoes_acoes como FRAÇÃO (ex.: DY 0,0796 e ROE
   // 0,2137 no ITUB4 em 08/12/2026) — verificado no Neon em 10/12/2026:
   // max(dy)=0,6044 e max(roe)=0,6817 em toda a view, nenhuma linha acima
@@ -56,10 +63,23 @@ function stockValuationIndicators(rows,price,quote={}){
   // sempre em pontos percentuais, como os testes já esperavam.
   const fracaoParaPercentual=value=>{const n=Number(value);return Number.isFinite(n)?n*100:null;};
   const fromQuote={DY:fracaoParaPercentual(quote?.dy),PL:quote?.pl,PVP:quote?.pvp,ROE:fracaoParaPercentual(quote?.roe),VPA:quote?.vpa,LPA:quote?.lpa},indicators={},sources={};
+  // Fonte única: LPA, VPA, P/L e P/VP usam o fundamento anual (os mesmos
+  // da Metodologias) como fonte primária; a cotação só entra quando o
+  // anual não existe — e, para LPA/VPA, sempre com o rótulo 12m, nunca
+  // com o rótulo do anual. DY e ROE continuam vindo da cotação (não há
+  // derivado anual de DY), com o fallback anual para o ROE.
+  const anualKeys=["LPA","VPA","PL","PVP"];
   for(const key of Object.keys(fromQuote)){
-    if(fromQuote[key]!=null&&fromQuote[key]!==""){indicators[key]=fromQuote[key];sources[key]="Fonte: dados de mercado";}
-    else if(derived[key]!=null){indicators[key]=derived[key];sources[key]="Fundamento anual "+String(source[key]?.periodo_fim||"").slice(0,10)+(key==="PL"||key==="PVP"?" • preço atual":"");}
+    if(anualKeys.includes(key)&&derived[key]!=null){indicators[key]=derived[key];sources[key]=fonteAnual(key);continue;}
+    if(fromQuote[key]!=null&&fromQuote[key]!==""){
+      if(key==="LPA"||key==="VPA"){indicators[key+"_12M"]=fromQuote[key];sources[key+"_12M"]=fonteCotacao(key);}
+      else{indicators[key]=fromQuote[key];sources[key]="Fonte: dados de mercado";}
+    }else if(derived[key]!=null){indicators[key]=derived[key];sources[key]=fonteAnual(key);}
   }
+  // O LPA/VPA do Yahoo (12 meses) não sobrescreve mais o anual: quando
+  // existe e difere dele, aparece separado, com rótulo próprio.
+  if(derived.LPA!=null&&quote?.lpa!=null&&quote.lpa!==""&&Number(quote.lpa)!==Number(derived.LPA)){indicators.LPA_12M=quote.lpa;sources.LPA_12M="Yahoo Finance — últimos 12 meses";}
+  if(derived.VPA!=null&&quote?.vpa!=null&&quote.vpa!==""&&Number(quote.vpa)!==Number(derived.VPA)){indicators.VPA_12M=quote.vpa;sources.VPA_12M="Yahoo Finance — último balanço";}
   return {indicators,sources};
 }
 async function neonRows(view,params={}){const url=new URL(config.dataApiUrl+"/"+view);for(const [key,value] of Object.entries(params))if(value!==undefined&&value!==null&&value!=="")url.searchParams.set(key,String(value));const response=await fetch(url,{headers:{Authorization:"Bearer "+activeToken,Accept:"application/json"},signal:AbortSignal.timeout(15000)});if(!response.ok)throw new Error("Neon Data API indisponível ("+response.status+").");return response.json();}
@@ -130,7 +150,7 @@ async function neonRequest(path){
     else {const rows=await neonRows(view,{select:"*",ticker:"eq."+ticker,order:"data_referencia.desc",limit:1});quote=rows[0];}
     const capital=assetType==="stock"?await neonRows("capital_acoes",{select:"*",ticker:"eq."+ticker,limit:1}).then(rows=>rows[0]||{}).catch(()=>({})):{};
     const price=quote?.preco??quote?.fechamento??base.price??null;
-    const valuation=assetType==="stock"?await neonRows("indicadores_valuation",{select:"indicador,valor,periodo_fim,periodicidade",ticker:"eq."+ticker,order:"periodo_fim.desc",limit:200}).then(rows=>stockValuationIndicators(rows,price,quote)).catch(()=>({indicators:{DY:quote?.dy,PL:quote?.pl,PVP:quote?.pvp,ROE:quote?.roe,VPA:quote?.vpa,LPA:quote?.lpa},sources:{}})):null;
+    const valuation=assetType==="stock"?await neonRows("indicadores_valuation",{select:"indicador,valor,periodo_fim,periodicidade",ticker:"eq."+ticker,order:"periodo_fim.desc",limit:200}).then(rows=>stockValuationIndicators(rows,price,quote)).catch(()=>({indicators:{DY:quote?.dy,PL:quote?.pl,PVP:quote?.pvp,ROE:quote?.roe,VPA_12M:quote?.vpa,LPA_12M:quote?.lpa},sources:{LPA_12M:"Yahoo Finance — últimos 12 meses",VPA_12M:"Yahoo Finance — último balanço"}})):null;
     const indicators=assetType==="stock"?valuation.indicators:assetType==="fii"?{DY:quote?.dy,PVP:quote?.pvp,VPA:quote?.vpa,MONTHLY_DIVIDEND:quote?.dividendo_mensal,LIQUIDITY:quote?.liquidez}:{VARIATION:quote?.variacao_percentual,VOLUME:quote?.volume};
     return {data:{...mapAsset(base),...(quote||{}),price,updated_at:quote?.data_referencia??quote?.referencia_em??base.atualizado_em??null,logo_url:localDriveLogo(ticker,assetType)||logo?.logo_url||null,share_capital:capital,indicators,indicator_sources:valuation?.sources||{},asset_type:assetType}};
   }
@@ -315,21 +335,23 @@ function assetIdentity(p,asset={}){
   const price=asset.price??p.price??quotes[assetKey(p)]?.price,updated=String(asset.updated_at||"");$("#asset-current-price").textContent=price!=null?money.format(Number(price)):"Indisponível";$("#asset-price-reference").textContent=/^\d{4}-\d{2}-\d{2}/.test(updated)?"Referência: "+displayDate(updated):"Cotação e referência retornadas pela API";
 }
 function assetIndicators(p,asset){
-  const indicators=asset.indicators||{},labels={DY:"Dividend Yield",LPA:"Lucro por ação",MONTHLY_DIVIDEND:"Rendimento por cota",PL:"Preço/Lucro",PVP:"Preço/Valor Patrimonial",ROE:"Retorno sobre patrimônio",VPA:p.asset_type==="fii"?"Valor patrimonial por cota":"Valor patrimonial por ação",LIQUIDITY:"Liquidez",VARIATION:"Variação da última sessão",VOLUME:"Volume negociado"};
+  const indicators=asset.indicators||{},labels={DY:"Dividend Yield",LPA:"Lucro por ação",LPA_12M:"LPA 12m — Yahoo",MONTHLY_DIVIDEND:"Rendimento por cota",PL:"Preço/Lucro",PVP:"Preço/Valor Patrimonial",ROE:"Retorno sobre patrimônio",VPA:p.asset_type==="fii"?"Valor patrimonial por cota":"Valor patrimonial por ação",VPA_12M:"VPA 12m — Yahoo",LIQUIDITY:"Liquidez",VARIATION:"Variação da última sessão",VOLUME:"Volume negociado"};
   const explanations={
     DY:"Rendimento distribuído em relação ao preço do ativo no período informado pela fonte. Não garante pagamentos futuros.",
     LPA:"Lucro líquido atribuído a cada ação. Ajuda a comparar o lucro com o preço negociado.",
+    LPA_12M:"Lucro por ação dos últimos 12 meses, do Yahoo Finance. Não é o LPA do exercício anual da CVM.",
     MONTHLY_DIVIDEND:"Valor distribuído por cota no mês de referência, quando a fonte oferece esse dado.",
     PL:"Preço dividido pelo lucro por ação. Mostra quantas vezes o lucro anual está embutido no preço; lucros negativos exigem cuidado.",
     PVP:"Preço dividido pelo valor patrimonial por ação ou cota. Compara o preço de mercado com o patrimônio contábil.",
     ROE:"Lucro líquido dividido pelo patrimônio líquido. Indica o retorno contábil sobre o capital próprio.",
     VPA:"Patrimônio líquido dividido pelo número de ações ou cotas.",
+    VPA_12M:"Valor patrimonial por ação do último balanço, do Yahoo Finance. Não é o VPA do exercício anual da CVM.",
     LIQUIDITY:"Indicador de negociação informado pela fonte do fundo; consulte a unidade e data da referência.",
     VARIATION:"Variação percentual da última sessão informada pela fonte, sem comparação com outros períodos.",
     VOLUME:"Volume de negociação informado pela fonte para a última referência.",
   };
   const help=(key,label)=>{const explanation=explanations[key];if(!explanation)return "";const id="help-"+key.toLowerCase();return `<span class="metric-help-wrap"><button class="metric-help" type="button" aria-label="Explicar ${escape(label)}" aria-describedby="${id}">?</button><span class="metric-help-text" role="tooltip" id="${id}">${escape(explanation)}</span></span>`;};
-  const show=(key,value)=>{const n=Number(value);if(["LPA","VPA","MONTHLY_DIVIDEND"].includes(key))return money.format(n);if(key==="DY"&&p.asset_type==="fii")return new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2}).format(n*100)+"%";if(["DY","ROE","VARIATION"].includes(key))return new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2}).format(n)+"%";if(["PL","PVP"].includes(key))return new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2}).format(n)+"×";return new Intl.NumberFormat("pt-BR",{maximumFractionDigits:0}).format(n);};
+  const show=(key,value)=>{const n=Number(value);if(["LPA","VPA","LPA_12M","VPA_12M","MONTHLY_DIVIDEND"].includes(key))return money.format(n);if(key==="DY"&&p.asset_type==="fii")return new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2}).format(n*100)+"%";if(["DY","ROE","VARIATION"].includes(key))return new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2}).format(n)+"%";if(["PL","PVP"].includes(key))return new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2}).format(n)+"×";return new Intl.NumberFormat("pt-BR",{maximumFractionDigits:0}).format(n);};
   const available=Object.entries(indicators).filter(([,v])=>v!==null&&v!==undefined&&v!==""&&Number.isFinite(Number(v)));
   $("#asset-indicators").innerHTML=available.length?available.map(([k,v])=>{const key=k.toUpperCase();return `<article class="stat"><span class="metric-label">${escape(labels[key]||key)}${help(key,labels[key]||key)}</span><strong>${show(key,v)}</strong><small>${escape(asset.indicator_sources?.[key]||"Fonte: dados de mercado")}</small></article>`;}).join(""):'<p class="data-note">Indicadores desta classe ainda não estão disponíveis na fonte consultada. O preço e o histórico podem estar disponíveis acima.</p>';
   if(p.asset_type==="stock"){const capital=asset.share_capital||{},integer=new Intl.NumberFormat("pt-BR",{maximumFractionDigits:0}),shares=v=>v!=null&&Number.isSafeInteger(Number(v))&&Number(v)>=0?integer.format(Number(v)):"Não confirmado";$("#asset-indicators").insertAdjacentHTML("beforeend",`<article class="stat share-stat"><span class="metric-label">Ações do ticker <span class="metric-help-wrap"><button class="metric-help" type="button" aria-label="Explicar ações do ticker" aria-describedby="help-ticker-shares">?</button><span class="metric-help-text" role="tooltip" id="help-ticker-shares">Quantidade de ações emitidas nesta classe e neste código, quando confirmada pela fonte.</span></span></span><strong>${shares(capital.ticker_shares)}</strong><small>${capital.reference_date?"Referência "+escape(capital.reference_date):"Sem conciliação confirmada"}</small></article><article class="stat share-stat"><span class="metric-label">Total de ações da empresa <span class="metric-help-wrap"><button class="metric-help" type="button" aria-label="Explicar total de ações da empresa" aria-describedby="help-company-shares">?</button><span class="metric-help-text" role="tooltip" id="help-company-shares">Total de ações emitidas pela companhia, considerando todas as classes. Uma estimativa não substitui a confirmação oficial.</span></span></span><strong>${shares(capital.company_shares)}</strong><small>${capital.status==="ESTIMATIVA_YAHOO"?"Estimativa Yahoo; não equivale ao capital emitido confirmado.":"Não somar entre classes do mesmo emissor."}</small></article>`);}
