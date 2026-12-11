@@ -1,6 +1,7 @@
 // Navegação e painéis da Carteira. Não armazena dados privados fora da sessão.
 import { calcularDCF, derivarCrescimento, upsideDownside } from "./dcf.js";
 import { calcularLynch, precoPorPeg } from "./lynch.js";
+import { calcularPrecoTeto } from "./preco_teto.js";
 import { avaliarCobertura } from "./coverage.js";
 import { splitProventos, totaisPorTicker, resumoCobertura, resumirProventosRecebidos, hojeISO } from "./proventos.js";
 const $ = s => document.querySelector(s);
@@ -52,7 +53,7 @@ function donut(items,total){
 function printable(v){return v==null?"N/D":Array.isArray(v)?v.join(", "):typeof v==="object"?JSON.stringify(v):String(v);}
 async function searchMethods(e){
   e.preventDefault();if($("#method-class").value!=="stock"){ $("#method-status").textContent="Metodologias disponíveis apenas para ações."; return; }const ticket=++revision;const ticker=$("#method-ticker").value.trim().toUpperCase(), type="stock";const p={ticker,asset_type:type};
-  const path="/api/v1/assets/"+encodeURIComponent(ticker);$("#method-status").textContent="Consultando "+ticker+"…";for(const id of ["method-cards","method-quote","method-facts"])$("#"+id).replaceChildren();
+  const path="/api/v1/assets/"+encodeURIComponent(ticker);$("#method-status").textContent="Consultando "+ticker+"…";for(const id of ["method-cards","method-quote","method-facts","preco-teto-panel"])$("#"+id).replaceChildren();
   const result=await Promise.allSettled([actions.api(path+"?asset_type="+type),actions.api(path+"/coverage"),actions.api(path+"/fundamentals?years=5")]);
   if(ticket!==revision)return;
   const [quote,coverage,facts]=result.map(r=>r.status==="fulfilled"?r.value:null);
@@ -199,6 +200,58 @@ async function searchMethods(e){
     }
     try{const saved=await actions.personalValuation(p,key);if(ticket!==revision)return;if(saved?.ceiling_price!=null)box.querySelector(".message").textContent="Valor salvo anteriormente: "+money.format(saved.ceiling_price)+" • premissas: "+JSON.stringify(saved.assumptions||{});}catch{}
   }
+  // Painel consolidado de Preço Teto (Ward, auditoria 08/12/2026, §6.5):
+  // DY desejado, payout, lucro projetivo, DPA projetivo, yield projetivo,
+  // preço teto e margem juntos, com Salvar / Reiniciar filtros. Usa os
+  // mesmos dados do DCF (LL anual, payout médio, ROE, ações
+  // ex-tesouraria); tudo editável. Salva como "income_ceiling" (método
+  // já permitido pela constraint de personal_valuations, sem uso até
+  // agora) — sem nova migration.
+  const tetoPanel=$("#preco-teto-panel");
+  const lastLl=llSeries.at(-1);
+  const num2=(v,d=2)=>v==null||!Number.isFinite(Number(v))?"":Number(v).toFixed(d);
+  const tetoDefaults={dy:"6",payout:payoutMedio!=null?num2(payoutMedio):"",growth:growthSuggested!=null?num2(growthSuggested):"",llBase:lastLl?num2(Number(lastLl.valor)/1e9,4):"",shares:sharesExTesouraria!=null?String(Math.round(sharesExTesouraria)):""};
+  const tetoTemDados=lastLl!=null||payoutMedio!=null||sharesExTesouraria!=null;
+  const dpaHistorico=dpa&&Number(dpa.valor)>0?Number(dpa.valor):null;
+  const tetoSharesWarning=dilutedShares&&sharesExTesouraria&&(sharesExTesouraria<dilutedShares*0.1||sharesExTesouraria>dilutedShares*10)?"Atenção: o nº de ações diverge da média diluída ("+fmt.format(dilutedShares)+") — confira antes de usar; o DPA projetivo depende diretamente dele. O valor NÃO foi corrigido automaticamente.":"";
+  tetoPanel.replaceChildren();
+  const tetoCard=document.createElement("article");tetoCard.className="valuation method-card";
+  tetoCard.innerHTML='<span>Preço Teto consolidado</span><strong>'+(tetoTemDados?"Disponível — dados do Neon":"Disponível — preencha os dados ausentes")+'</strong><span>Lucro projetivo, DPA e yield projetivos, teto e margem num só lugar, como no Ward.</span>';
+  const tetoBox=document.createElement("div");
+  tetoBox.innerHTML='<p>Cotação: '+(asset?.price!=null?money.format(Number(asset.price)):"N/D")+(lastLl?' • Lucro líquido '+String(lastLl.periodo_fim).slice(0,4)+': '+money.format(Number(lastLl.valor)):"")+'</p>'
+    +presets("dy",[6,8,10,12])+input("dy","DY desejado (%)",tetoDefaults.dy,0,100)
+    +input("payout","Payout (%)",tetoDefaults.payout,0,300)
+    +input("growth","Crescimento esperado g (%) — ROE × (1 − payout)",tetoDefaults.growth,-99,99)
+    +input("llBase","Lucro líquido do último exercício (R$ bilhões)",tetoDefaults.llBase,0,"")
+    +input("shares","Ações ex-tesouraria",tetoDefaults.shares,0,"")
+    +(tetoSharesWarning?'<p class="data-warning">'+esc(tetoSharesWarning)+'</p>':'')
+    +'<p class="teto-result"></p><p class="teto-warning data-warning" hidden></p>'
+    +'<button class="secondary teto-save" type="button">Salvar Preço Teto</button><button class="secondary teto-reset" type="button">Reiniciar filtros</button><p class="message" role="status"></p>';
+  tetoCard.append(tetoBox);tetoPanel.append(tetoCard);
+  const tetoParams=()=>Object.fromEntries([...tetoBox.querySelectorAll("[data-param]")].map(el=>[el.dataset.param,el.value.trim()===""?NaN:Number(el.value)]));
+  const updateTeto=()=>{
+    const v=tetoParams();
+    const result=calcularPrecoTeto({lucroBase:v.llBase*1e9,crescimentoPercent:v.growth,payoutPercent:v.payout,acoes:v.shares,precoAtual:asset?.price,dyDesejadoPercent:v.dy});
+    const out=tetoBox.querySelector(".teto-result"),warn=tetoBox.querySelector(".teto-warning"),save=tetoBox.querySelector(".teto-save");
+    if(!result){out.textContent="Preencha premissas válidas para ver o preço teto.";warn.hidden=true;save.disabled=true;return;}
+    out.innerHTML="Lucro projetivo: <strong>"+money.format(result.lucroProjetivo)+"</strong> • DPA projetivo: <strong>"+money.format(result.dpaProjetivo)+"</strong> • Yield projetivo: <strong>"+fmt.format(result.yieldProjetivo)+"%</strong> • Preço teto: <strong>"+money.format(result.precoTeto)+"</strong> • Margem vs cotação: <strong>"+(result.margemPercent>=0?"+":"")+fmt.format(result.margemPercent)+"%</strong>";
+    const divergente=dpaHistorico!=null&&result.dpaProjetivo>dpaHistorico*5;
+    warn.hidden=!divergente;
+    if(divergente)warn.textContent="Atenção: o DPA projetivo ("+money.format(result.dpaProjetivo)+") diverge do DPA histórico ("+money.format(dpaHistorico)+") — confira o nº de ações antes de usar; o valor NÃO foi corrigido automaticamente.";
+    save.disabled=false;
+  };
+  tetoBox.querySelectorAll("input").forEach(el=>{el.oninput=updateTeto;el.onchange=updateTeto;});
+  tetoBox.querySelectorAll("[data-preset]").forEach(button=>button.onclick=()=>{const field=tetoBox.querySelector('[data-param="'+button.dataset.preset+'"]');if(field){field.value=button.dataset.value;updateTeto();}});
+  tetoBox.querySelector(".teto-reset").onclick=()=>{for(const [param,value] of Object.entries(tetoDefaults)){const field=tetoBox.querySelector('[data-param="'+param+'"]');if(field)field.value=value;}updateTeto();};
+  tetoBox.querySelector(".teto-save").onclick=async()=>{
+    const v=tetoParams();
+    const result=calcularPrecoTeto({lucroBase:v.llBase*1e9,crescimentoPercent:v.growth,payoutPercent:v.payout,acoes:v.shares,precoAtual:asset?.price,dyDesejadoPercent:v.dy});
+    if(!result)return;
+    try{await actions.saveValuation(p,"income_ceiling",result.precoTeto,{formula:"DPA projetivo ÷ DY desejado",dy_desejado:v.dy,payout:v.payout,crescimento:v.growth,lucro_projetivo:result.lucroProjetivo,dpa_projetivo:result.dpaProjetivo,yield_projetivo:result.yieldProjetivo,margem_percent:result.margemPercent,ll_base:v.llBase*1e9,acoes:v.shares,cotacao:asset?.price});tetoBox.querySelector(".message").textContent="Preço teto salvo.";}
+    catch{tetoBox.querySelector(".message").textContent="Não foi possível salvar. Verifique se a migração de valuation foi aplicada.";}
+  };
+  updateTeto();
+  try{const saved=await actions.personalValuation(p,"income_ceiling");if(ticket!==revision)return;if(saved?.ceiling_price!=null)tetoBox.querySelector(".message").textContent="Valor salvo anteriormente: "+money.format(saved.ceiling_price)+" • premissas: "+JSON.stringify(saved.assumptions||{});}catch{}
 }
 async function market(){const ticket=revision;$("#market-overview").textContent="Consultando…";try{const r=await actions.api("/api/v1/market/overview");if(ticket!==revision)return;const data=r.data;const flatten=(v,p="",depth=0)=>v!==null&&typeof v==="object"&&depth<5?Object.entries(v).flatMap(([k,x])=>flatten(x,p?p+" / "+k:k,depth+1)):[[p,printable(v)]];$("#market-overview").innerHTML=table(["Indicador","Valor"],data?flatten(data):[]);}catch(e){if(ticket===revision)$("#market-overview").textContent=e.message;}}
 
@@ -308,4 +361,4 @@ export function setupWorkspace(opts){
   let incomeTimer;$("#income-search").oninput=()=>{clearTimeout(incomeTimer);incomeTimer=setTimeout(loadProventos,300);};$("#income-class").onchange=loadProventos;$("#income-days").onchange=loadProventos;$("#income-retry").onclick=loadProventos;
   document.querySelectorAll(".history-trigger").forEach(button=>button.onclick=async()=>{button.disabled=true;button.textContent="Consultando…";await opts.openPerformance();button.disabled=false;button.textContent="Atualizar gráfico";});
 }
-export function resetWorkspace(){revision++;catalogRevision++;incomeRevision++;catalogLoaded=false;catalogRows=[];catalogPage=1;$("#catalog-list").replaceChildren();$("#catalog-status").textContent="";$("#profile-email").textContent="";$("#income-retry").hidden=true;for(const id of ["dash-return","dash-wealth","dash-history-status","dash-transactions","method-cards","method-quote","method-facts","method-status","market-overview","wealth-inline","wealth-status","return-status","twr-inline","xirr-inline","dash-allocation","full-allocation","transaction-table","positions-list","transactions-list","income-agenda","income-history","income-totals","income-received","income-status","income-source","income-agenda-note"])$("#"+id)?.replaceChildren();document.querySelectorAll("dialog[open]").forEach(d=>d.close());location.hash="dashboard";}
+export function resetWorkspace(){revision++;catalogRevision++;incomeRevision++;catalogLoaded=false;catalogRows=[];catalogPage=1;$("#catalog-list").replaceChildren();$("#catalog-status").textContent="";$("#profile-email").textContent="";$("#income-retry").hidden=true;for(const id of ["dash-return","dash-wealth","dash-history-status","dash-transactions","method-cards","method-quote","method-facts","preco-teto-panel","method-status","market-overview","wealth-inline","wealth-status","return-status","twr-inline","xirr-inline","dash-allocation","full-allocation","transaction-table","positions-list","transactions-list","income-agenda","income-history","income-totals","income-received","income-status","income-source","income-agenda-note"])$("#"+id)?.replaceChildren();document.querySelectorAll("dialog[open]").forEach(d=>d.close());location.hash="dashboard";}
