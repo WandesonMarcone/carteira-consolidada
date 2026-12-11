@@ -1,5 +1,6 @@
 // Navegação e painéis da Carteira. Não armazena dados privados fora da sessão.
 import { calcularDCF, derivarCrescimento, upsideDownside } from "./dcf.js";
+import { avaliarCobertura } from "./coverage.js";
 import { splitProventos, totaisPorTicker, resumoCobertura, resumirProventosRecebidos, hojeISO } from "./proventos.js";
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -55,11 +56,14 @@ async function searchMethods(e){
   if(ticket!==revision)return;
   const [quote,coverage,facts]=result.map(r=>r.status==="fulfilled"?r.value:null);
   const asset=quote?.data, registered=(Array.isArray(coverage?.data)?coverage.data:[]).filter(r=>r.classe==="ACAO"&&visibleMethods.has(r.metodo));
-  const rows=registered.length?registered:Object.keys(methods).map(metodo=>({metodo,status:"SIMULAÇÃO",anos_disponiveis:null,campos_ausentes:[],observacao:"Resultado calculado nesta página com indicadores históricos e premissas explícitas."}));
+  const derived=facts?.data?.derived_indicators||[];const observed=facts?.data?.facts||[];
+  // Cobertura real: usa as linhas do /coverage; se a consulta falhar ou
+  // voltar vazia, deriva localmente dos fundamentos já buscados — a mesma
+  // função, a mesma verdade. Nunca mais fabrica "SIMULAÇÃO".
+  const rows=registered.length?registered:avaliarCobertura({derived,facts:observed,price:asset?.price,pl:asset?.pl});
   $("#method-status").textContent=rows.length?"Escolha as premissas de cada método. Resultados dependem dos fundamentos disponíveis; não são recomendações.":"Não foi retornada cobertura para esta classe.";
   if(result.some(r=>r.status==="rejected"))$("#method-status").textContent+=" Uma ou mais consultas falharam.";
   $("#method-quote").innerHTML=asset?.price!=null?'<div class="method-price">Cotação de '+esc(ticker)+' <strong>'+money.format(asset.price)+'</strong><small>Referência: '+esc(asset.updated_at||"não informada")+'</small></div>':"";
-  const derived=facts?.data?.derived_indicators||[];const observed=facts?.data?.facts||[];
   $("#method-facts").innerHTML=table(["Período","Indicador","Valor","Unidade","Qualidade"],derived.slice().reverse().map(x=>[x.periodo_fim,x.indicador,x.valor==null?"N/D":fmt.format(x.valor),x.unidade,x.qualidade]))+'<details><summary>Fatos contábeis ('+observed.length+')</summary>'+table(["Período","Métrica","Valor","Unidade","Fonte"],observed.slice().reverse().map(x=>[x.periodo_fim,x.metrica,x.valor==null?"N/D":fmt.format(x.valor),x.unidade,x.fonte]))+'</details>';
   const annual=derived.filter(x=>["ANUAL","DFP"].includes(String(x.periodicidade).toUpperCase()));
   const series=key=>annual.filter(x=>String(x.indicador).toUpperCase()===key&&x.valor!=null&&Number.isFinite(Number(x.valor))).sort((a,b)=>String(a.periodo_fim).localeCompare(String(b.periodo_fim)));
@@ -129,7 +133,7 @@ async function searchMethods(e){
       calculate=v=>{const result=calcularDCF({lucroBase:v.llBase*1e9,crescimentoPercent:v.growth,descontoPercent:v.rate,crescimentoPerpetuoPercent:v.perpetuity,anos:Math.round(v.years),acoes:v.shares});dcfResult=result;return result?result.precoAcao:null;};
     }
     if(!calculate){card.querySelector("strong").textContent="Dados insuficientes";card.insertAdjacentHTML("beforeend","<p>Faltam indicadores históricos compatíveis para calcular este método.</p>");continue;}
-    card.querySelector("strong").textContent="Simulação disponível";
+    card.querySelector("strong").textContent="Disponível — dados do Neon";
     const box=document.createElement("div");box.innerHTML='<p>Base: '+esc(base.period||base.periodos+' exercícios')+' • '+esc(formula)+'</p>'+body+presets("margin",[0,10,20,30])+input("margin","Margem de segurança (%)",0,0,99)+ '<p class="ceiling"></p><button class="secondary" type="button">Salvar premissas e preço</button><p class="message" role="status"></p>';card.append(box);
     const params=()=>Object.fromEntries([...box.querySelectorAll("[data-param]")].map(el=>[el.dataset.param,el.tagName==="SELECT"?(el.value.trim()!==""&&Number.isFinite(Number(el.value))?Number(el.value):el.value):el.value.trim()===""?NaN:Number(el.value)]));
     const calc=()=>{const v=params(),needsDividend=key==="lucro_projetado"&&v.basis==="dividend";if(Object.entries(v).some(([k,x])=>k==="basis"||(k==="yield"&&!needsDividend)||(k==="pe"&&needsDividend)?false:!Number.isFinite(x))||v.margin<0||v.margin>99)return null;const fair=calculate(v);return Number.isFinite(fair)&&fair>0?{fair,ceiling:fair*(1-v.margin/100),v}:null;};
@@ -138,8 +142,7 @@ async function searchMethods(e){
     box.querySelector("button[type=button]:not([data-preset])").onclick=async()=>{const c=calc();if(!c)return;try{await actions.saveValuation(p,key,c.ceiling,{formula,...base,...c.v});box.querySelector(".message").textContent="Premissas e valor salvos.";}catch{box.querySelector(".message").textContent="Não foi possível salvar. Verifique se a migração de valuation foi aplicada.";}};
     if(key==="fluxo_caixa_descontado"){
       // Cobertura real do DCF: o status reflete os dados que o Neon de
-      // fato devolveu para este ticker, não o stub de /coverage (que
-      // sempre retorna lista vazia e marcaria tudo como "SIMULAÇÃO").
+      // fato devolveu para este ticker (a mesma avaliação do /coverage).
       const filled=llSeries.length>0&&roePercent!=null&&payoutMedio!=null&&sharesExTesouraria!=null;
       card.querySelector("strong").textContent=filled?"Disponível — dados do Neon":"Disponível — preencha os dados ausentes";
       const saveButton=box.querySelector("button[type=button]:not([data-preset])");saveButton.textContent="Salvar Preço Teto";
