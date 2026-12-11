@@ -72,13 +72,18 @@ class TestCatalogoAtivos(unittest.TestCase):
     def setUp(self):
         self.sql = _texto(MIGRATIONS / CONSOLIDADO)
 
-    def test_uma_so_definicao_de_catalogo_ativos(self):
-        definicoes = [
+    def test_definicao_vigente_de_catalogo_ativos_e_a_mais_recente(self):
+        # 20261210 consolidou a view; 20261211 (item 49) redefine com a
+        # precedência manual > evidência > mandato. Nenhuma outra pode
+        # redefinir: a vigente é sempre a de maior data no nome.
+        definicoes = sorted(
             f.name
             for f in MIGRATIONS.glob("*.sql")
             if "CREATE OR REPLACE VIEW carteira_api.catalogo_ativos" in _texto(f)
-        ]
-        self.assertEqual(definicoes, [CONSOLIDADO])
+        )
+        self.assertEqual(
+            definicoes,
+            [CONSOLIDADO, "20261211_classificacao_fiis.sql"])
 
     def test_arquivos_legados_removidos(self):
         for nome in LEGADAS:
@@ -201,3 +206,39 @@ class TestProventosMigration(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestClassificacaoFiis20261211(unittest.TestCase):
+    """Item 49: segmento de atuação não prova Papel/Tijolo."""
+
+    def setUp(self):
+        self.sql = _texto(MIGRATIONS / "20261211_classificacao_fiis.sql")
+
+    def test_precedencia_manual_evidencia_mandato(self):
+        self.assertIn("public.sobreposicoes_manuais_ativos", self.sql)
+        self.assertIn("s.bloqueado IS TRUE", self.sql)
+        self.assertIn(
+            "COALESCE(manual.classe::text, doc.classe::text", self.sql)
+        self.assertIn("WHEN 'CRI' THEN 'Papel'", self.sql)
+        self.assertIn("WHEN 'Cotas de FIIs' THEN 'FOF'", self.sql)
+        self.assertIn("WHEN 'Misto' THEN 'Híbrido'", self.sql)
+        self.assertIn("ELSE 'Em revisão'", self.sql)
+
+    def test_segmento_fisico_nao_vira_tijolo(self):
+        self.assertNotIn("WHEN 'Logística' THEN 'Tijolo'", self.sql)
+        self.assertNotIn("WHEN 'Shoppings' THEN 'Tijolo'", self.sql)
+        self.assertNotIn("THEN 'Multissegmento'", self.sql)
+
+    def test_evidencia_sem_documento_conta(self):
+        # Catálogo verificado/composição CVM gravam evidência com
+        # documento_id NULL; a view não pode exigir gerencial no Drive.
+        self.assertIn("public.evidencias_taxonomia_ativos", self.sql)
+        self.assertIn("e.aplicado IS TRUE", self.sql)
+        self.assertNotIn("Relatorio Gerencial", self.sql)
+        self.assertIn("Classificação verificada pelo robô", self.sql)
+
+    def test_colunas_e_grants_preservados(self):
+        self.assertTrue(_em_ordem(self.sql, COLUNAS))
+        self.assertIn(
+            "GRANT SELECT ON carteira_api.catalogo_ativos, "
+            "carteira_api.catalogo_filtros TO authenticated;", self.sql)
