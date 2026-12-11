@@ -1,4 +1,5 @@
 import { setupWorkspace, renderWorkspace, resetWorkspace } from "./workspace.js";
+import { mapProventoRow, resumoCobertura } from "./proventos.js";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const config = window.CARTEIRA_CONFIG;
@@ -98,7 +99,23 @@ async function neonCatalog(query,assetType,mapAsset){
 async function neonRequest(path){
   const parsed=new URL(path,"https://carteira.local"),parts=parsed.pathname.split("/").filter(Boolean),query=parsed.searchParams;
   if(parts[0]!=="api"||parts[1]!=="v1"||parts[2]!=="assets"){
-    if(path==="/api/v1/market/overview"){return {data:await neonRows("mercado",{select:"*",limit:500})};}
+    if(parsed.pathname==="/api/v1/market/overview"){return {data:await neonRows("mercado",{select:"*",limit:500})};}
+    if(parsed.pathname==="/api/v1/income"){
+      // Agenda/histórico global de proventos (view carteira_api.proventos,
+      // migration 20261210_proventos). A view só existe depois de aplicada
+      // no Neon — sem ela, neonRows lança e a tela mostra o aviso.
+      const days=Math.min(730,Math.max(7,Number(query.get("days")||365)));
+      const cutoff=new Date();cutoff.setUTCDate(cutoff.getUTCDate()-days);
+      const params={select:"*",order:"data_ex.desc",limit:1000,"data_ex":"gte."+cutoff.toISOString().slice(0,10)};
+      const classeMap={stock:"ACAO",fii:"FII",etf:"ETF",bdr:"BDR"};
+      const classe=classeMap[neonAssetType(query.get("asset_type"))];
+      if(classe)params.classe="eq."+classe;
+      const q=String(query.get("q")||"").replace(/[^\p{L}\p{N} ._-]/gu,"").slice(0,60).trim();
+      if(q)params.or=`(ticker.ilike.*${q}*,nome.ilike.*${q}*)`;
+      const rows=await neonRows("proventos",params);
+      const events=rows.map(mapProventoRow).filter(Boolean);
+      return {data:events,coverage:resumoCobertura(events)};
+    }
     throw new Error("Endpoint não mapeado na Neon: "+path);
   }
   const ticker=parts[3],assetType=neonAssetType(query.get("asset_type")),view=assetType==="stock"?"cotacoes_acoes":assetType==="fii"?"cotacoes_fiis":"instrumentos";
@@ -120,6 +137,14 @@ async function neonRequest(path){
   if(parts[4]==="history"){const rows=await neonRows(view==="instrumentos"?"instrumentos":view,{select:"*",ticker:"eq."+ticker,order:"data_referencia.asc",limit:1000});return {data:rows.filter(row=>!query.get("days")||String(row.data_referencia||row.referencia_em).slice(0,10)>=neonDateFilter(query.get("days"))).map(row=>({date:row.data_referencia||row.referencia_em,price:row.preco??row.fechamento,close:row.preco??row.fechamento,source:row.fonte,source_quality:row.qualidade_fonte}))};}
   if(parts[4]==="corporate-events"){const rows=await neonRows("eventos_corporativos",{select:"*",ticker:"eq."+ticker,order:"data_referencia.desc",limit:1000});return {data:rows.map(row=>({...row,event_type:row.tipo,effective_date:row.data_referencia,factor:row.fator}))};}
   if(parts[4]==="fundamentals"){const facts=await neonRows("fundamentos",{select:"*",ticker:"eq."+ticker,order:"periodo_fim.desc",limit:2000}),derived=await neonRows("indicadores_valuation",{select:"*",ticker:"eq."+ticker,order:"periodo_fim.desc",limit:1000});return {data:{facts,derived_indicators:derived}};}
+  if(parts[4]==="income"){
+    // Proventos do ativo (view carteira_api.proventos). `days` limita a
+    // janela pela data-ex; sem ele, devolve todo o histórico (limite 1000).
+    const days=query.get("days")?Math.min(730,Math.max(7,Number(query.get("days")))):730;
+    const cutoff=new Date();cutoff.setUTCDate(cutoff.getUTCDate()-days);
+    const rows=await neonRows("proventos",{select:"*",ticker:"eq."+ticker,asset_type:"eq."+(catalogTypes[assetType]||assetType),order:"data_ex.desc",limit:1000,"data_ex":"gte."+cutoff.toISOString().slice(0,10)});
+    return {data:rows.map(mapProventoRow).filter(Boolean)};
+  }
   if(parts[4]==="coverage"){return {data:[]};}
   throw new Error("Endpoint de ativo não mapeado na Neon: "+path);
 }
@@ -314,6 +339,9 @@ function restoreActiveAsset(){const match=location.hash.match(/^#ativo\/([^/]+)\
 async function renderAssetPage(p){if(!currentUser)return;currentAsset={...p};window.activeAsset=currentAsset;const revision=++assetRevision,owner=currentUser.id,valid=()=>revision===assetRevision&&currentUser?.id===owner&&currentAsset?.ticker===p.ticker&&location.hash.startsWith("#ativo/");const owned=positions.find(x=>x.ticker===p.ticker&&x.asset_type===p.asset_type),path="/api/v1/assets/"+encodeURIComponent(p.ticker),type=encodeURIComponent(p.asset_type),query="?asset_type="+type+"&days="+selectedDays,get=suffix=>api(path+suffix+query);
   const reportPanel=$("#fii-report-panel"),reportLink=$("#fii-report-link");
   reportPanel.hidden=p.asset_type!=="fii";reportLink.hidden=true;reportLink.removeAttribute("href");
+  const incomePanel=$("#asset-income-panel");
+  incomePanel.hidden=!(p.asset_type==="stock"||p.asset_type==="fii");
+  $("#asset-income-list").innerHTML="";$("#asset-income-note").textContent="";
   if(p.asset_type==="fii"){$("#fii-report-status").textContent="Consultando relatório oficial…";$("#fii-report-reference").textContent="";}
   $("#asset-add").hidden=!!owned;$("#asset-add").onclick=()=>openPosition(null,p);$("#asset-valuation").hidden=p.asset_type!=="stock";$("#asset-method-section").hidden=p.asset_type!=="stock";
   const goMethods=()=>{if(p.asset_type!=="stock")return;$("#method-ticker").value=p.ticker;$("#method-class").value="stock";location.hash="metodologias";$("#method-search").requestSubmit();};$("#asset-valuation").onclick=goMethods;$("#asset-valuation-inline").onclick=goMethods;
@@ -329,7 +357,8 @@ async function renderAssetPage(p){if(!currentUser)return;currentAsset={...p};win
   const logoLazy=(!p.logo_url&&config.roboApiUrl)?fetch(String(config.roboApiUrl).replace(/\/+$/,"")+"/api/v1/logos/"+encodeURIComponent(p.ticker)+"?tipo="+encodeURIComponent(p.asset_type)).then(r=>r.ok?r.json():null).then(row=>{if(!valid()||!row?.logo_url||currentAsset.logo_url)return;const raiz=raizLogo(p.ticker,p.asset_type);neonLogoCache.set(raiz,{...row,ticker:raiz});currentAsset.logo_url=row.logo_url;assetIdentity(p,{...(quotes[assetKey(p)]||{}),logo_url:row.logo_url});}).catch(()=>{}):Promise.resolve();
   const history=get("/history").then(async response=>{if(!valid())return;const rows=normalizedList(response),points=rows.map(row=>({date:pointDate(row),price:pointPrice(row)})).filter(row=>row.date&&row.price>0).sort((a,b)=>a.date.localeCompare(b.date));$("#asset-price-chart").innerHTML=svgChart(points,"price","Histórico de preço de "+p.ticker);const lastDate=points.at(-1)?.date;const age=lastDate?Math.floor((Date.now()-Date.parse(lastDate+"T12:00:00Z"))/86400000):null;$("#asset-history-status").textContent=age!=null&&age>3?"Histórico disponível somente até "+displayDate(lastDate)+". Os pregões seguintes ainda não foram gravados; a atualização está pendente.":points.length?"Variação calculada apenas entre os fechamentos disponíveis, sem preencher pregões ausentes.":"Nenhum fechamento disponível neste período.";if(points.length){const first=points[0],last=points.at(-1),change=Number(first.price)?(Number(last.price)/Number(first.price)-1)*100:null;$("#asset-price-summary").innerHTML=`<div><span>Primeiro registro</span><strong>${money.format(first.price)}</strong><small>${displayDate(first.date)}</small></div><div><span>Último registro</span><strong>${money.format(last.price)}</strong><small>${displayDate(last.date)}</small></div><div><span>Variação no período</span><strong class="${change>=0?"positive":"negative"}">${change==null?"N/D":(change>=0?"+":"")+change.toFixed(2)+"%"}</strong><small>Entre os registros retornados</small></div>`;$("#asset-return").textContent=change==null?"N/D":(change>=0?"+":"")+change.toFixed(2)+"%";$("#asset-return-detail").textContent="Variação entre primeiro e último registro.";}if(owned){const historyTransactions=transactions.filter(t=>t.ticker===p.ticker&&t.asset_type===p.asset_type&&["buy","sell","adjustment"].includes(t.operation));if(!historyTransactions.length){$("#asset-wealth-chart").innerHTML='<p class="empty">Sem transações registradas para calcular a evolução desta posição.</p>';return;}try{const events=normalizedList(await get("/corporate-events"));if(!valid())return;const wealth=points.map(point=>({date:point.date,value:eventAdjustedQuantity(owned,point.date,events)*point.price}));$("#asset-wealth-chart").innerHTML=svgChart(wealth,"value","Evolução patrimonial de "+p.ticker);}catch{$("#asset-wealth-chart").innerHTML='<p class="empty">Histórico pessoal indisponível para este ativo.</p>';}}}).catch(e=>{if(valid())$("#asset-price-chart").innerHTML='<p class="error">'+escape(e.message)+" Histórico temporariamente indisponível.</p>";});
   const report=p.asset_type==="fii"?neonRows("gerenciais_fiis",{select:"ticker,documento_id_b3,referencia,link_oficial",ticker:"eq."+p.ticker,limit:1}).then(rows=>{if(!valid())return;const row=rows[0];if(!row){$("#fii-report-status").textContent="Ainda não há relatório gerencial oficial processado para este fundo.";return;}$("#fii-report-status").textContent="Relatório oficial processado. Os indicadores do documento serão exibidos quando a evidência de cada campo for validada.";$("#fii-report-reference").textContent=row.referencia?"Referência: "+displayDate(row.referencia):"";if(/^https:\/\/fnet\.bmfbovespa\.com\.br\/fnet\/publico\/exibirDocumento\?id=\d+$/.test(row.link_oficial||"")){reportLink.href=row.link_oficial;reportLink.hidden=false;}}).catch(()=>{if(valid())$("#fii-report-status").textContent="Não foi possível consultar os relatórios agora. Tente novamente mais tarde."; }):Promise.resolve();
-  await Promise.allSettled([details,history,report]);if(valid()&&owned&&!transactions.some(t=>t.ticker===p.ticker&&t.asset_type===p.asset_type))$("#asset-wealth-chart").innerHTML='<p class="empty">Sem transações reais para montar a evolução desta posição.</p>';
+  const income=(p.asset_type==="stock"||p.asset_type==="fii")?get("/income").then(response=>{if(!valid())return;const rows=normalizedList(response);$("#asset-income-list").innerHTML=rows.length?'<table><thead><tr><th>Data-ex</th><th>Tipo</th><th>Valor por unidade</th><th>Pagamento</th><th>Fonte</th></tr></thead><tbody>'+rows.slice(0,12).map(ev=>"<tr><td>"+escape(displayDate(ev.dataEx))+"</td><td>"+escape(ev.tipoLabel||ev.tipo||"—")+"</td><td>"+(ev.valor==null?"N/D":money.format(ev.valor))+"</td><td>"+(ev.dataPagamento?escape(displayDate(ev.dataPagamento)):"Não informada")+"</td><td>"+escape(ev.fonte||"—")+"</td></tr>").join("")+"</tbody></table>":'<p class="empty">Nenhum provento registrado para este ativo.</p>';$("#asset-income-note").textContent="Fonte: Neon (Yahoo Finance, complementar). A data de pagamento não é informada pela fonte — a ausência não significa que não houve pagamento.";}).catch(()=>{if(valid())$("#asset-income-list").innerHTML='<p class="empty">Não foi possível consultar os proventos agora. Tente novamente mais tarde.</p>';}):Promise.resolve();
+  await Promise.allSettled([details,history,report,income]);if(valid()&&owned&&!transactions.some(t=>t.ticker===p.ticker&&t.asset_type===p.asset_type))$("#asset-wealth-chart").innerHTML='<p class="empty">Sem transações reais para montar a evolução desta posição.</p>';
 }
 function unavailable(title, reason) { return `<article class="valuation unavailable"><span>${escape(title)}</span><strong>Indisponível</strong><span>${escape(reason)}</span></article>`; }
 async function renderMethods(p, asset) {
