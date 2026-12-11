@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { mapProventoRow, resumoCobertura } from '../assets/proventos.js';
+import { avaliarCobertura } from '../assets/coverage.js';
 
 // Recorta neonRequest de assets/app.js (mesmo padrão de test_catalog.mjs)
 // e executa com neonRows mockado, para provar que os branches `income`
@@ -26,6 +27,7 @@ const context = {
   neonDateFilter: () => '2026-08-12',
   mapProventoRow,
   resumoCobertura,
+  avaliarCobertura,
 };
 vm.createContext(context);
 vm.runInContext(code, context);
@@ -65,5 +67,40 @@ assert.equal(perTicker.data[0].valor, 1.056108);
 
 // Endpoint de ativo desconhecido continua rejeitando.
 await assert.rejects(() => context.neonRequest('/api/v1/assets/TAEE11/inexistente?asset_type=stock'), /não mapeado/);
+
+// /coverage real: consulta fundamentos + indicadores_valuation + cotação
+// e devolve 7 linhas com status por método — nunca a lista vazia fixa
+// do stub antigo, que marcava tudo como "SIMULAÇÃO".
+const sanbDerived = [
+  { indicador: 'lpa', periodo_fim: '2025-12-31', valor: 0, periodicidade: 'ANUAL' },
+  { indicador: 'dpa', periodo_fim: '2025-12-31', valor: 0.982767, periodicidade: 'ANUAL' },
+  { indicador: 'roe', periodo_fim: '2025-12-31', valor: 0.1019867, periodicidade: 'ANUAL' },
+];
+const sanbFacts = [
+  { metrica: 'lucro_liquido', periodo_fim: '2025-12-31', valor: 12766035000, periodicidade: 'ANUAL' },
+  { metrica: 'acoes_circulacao_ex_tesouraria', periodo_fim: '2025-12-31', valor: 7471200, periodicidade: 'ANUAL' },
+];
+context.neonRows = async (view, params) => {
+  calls.push({ view, params });
+  if (view === 'proventos') return proventosFixture;
+  if (view === 'fundamentos') return sanbFacts;
+  if (view === 'indicadores_valuation') return sanbDerived;
+  if (view === 'cotacoes_acoes') return [{ ticker: 'SANB4', preco: 13.24, pl: 7.28 }];
+  return [];
+};
+calls.length = 0;
+const sanbCoverage = await context.neonRequest('/api/v1/assets/SANB4/coverage?asset_type=stock');
+assert.deepEqual(calls.map(c => c.view), ['fundamentos', 'indicadores_valuation', 'cotacoes_acoes']);
+assert.equal(sanbCoverage.data.length, 7, 'coverage devolve 7 linhas, não lista vazia');
+const porMetodo = Object.fromEntries(sanbCoverage.data.map(r => [r.metodo, r]));
+assert.equal(porMetodo.BAZIN.status, 'DISPONIVEL');
+assert.equal(porMetodo.GRAHAM.status, 'DADOS_INSUFICIENTES');
+assert.deepEqual(porMetodo.GRAHAM.campos_ausentes, ['LPA anual', 'VPA anual']);
+assert.equal(porMetodo.FLUXO_CAIXA_DESCONTADO.status, 'DADOS_INSUFICIENTES');
+assert.deepEqual(porMetodo.FLUXO_CAIXA_DESCONTADO.campos_ausentes, ['payout anual']);
+
+// Outras classes não têm métodos de valuation nesta Carteira.
+const fiiCoverage = await context.neonRequest('/api/v1/assets/MXRF11/coverage?asset_type=fii');
+assert.equal(fiiCoverage.data.length, 0, 'FII sem métodos: lista vazia');
 
 console.log('Branches income do neonRequest confirmados (view proventos, filtros, mapeamento).');
