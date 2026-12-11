@@ -14,7 +14,15 @@
 -- Aplicar no Neon (console) e registrar no ledger compartilhado
 -- public.schema_migrations, versão 20261210_proventos. Aplicação em
 -- produção é um passo separado, fora desta PR.
-CREATE OR REPLACE VIEW carteira_api.proventos AS
+--
+-- DROP + CREATE em vez de CREATE OR REPLACE: produção já tem uma view
+-- carteira_api.proventos de 10 colunas e a nova tem 12 (renomeia
+-- classe → asset_type, insere nome, reordena). CREATE OR REPLACE VIEW
+-- não permite renomear/reordenar/inserir colunas no meio — a aplicação
+-- em 10/12/2026 falhou com 42P16. Nenhuma view depende de proventos,
+-- então o DROP é seguro.
+DROP VIEW IF EXISTS carteira_api.proventos;
+CREATE VIEW carteira_api.proventos AS
 SELECT
   p.ticker,
   lower(p.classe) AS asset_type,
