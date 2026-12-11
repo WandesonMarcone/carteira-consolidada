@@ -1,5 +1,6 @@
 // Navegação e painéis da Carteira. Não armazena dados privados fora da sessão.
 import { calcularDCF, derivarCrescimento, upsideDownside } from "./dcf.js";
+import { calcularLynch, precoPorPeg } from "./lynch.js";
 import { avaliarCobertura } from "./coverage.js";
 import { splitProventos, totaisPorTicker, resumoCobertura, resumirProventosRecebidos, hojeISO } from "./proventos.js";
 const $ = s => document.querySelector(s);
@@ -88,7 +89,7 @@ async function searchMethods(e){
     const card=document.createElement("article");card.className="valuation method-card";
     card.innerHTML='<span>'+esc(methods[r.metodo]||r.metodo)+'</span><strong>'+esc(r.status.replaceAll("_"," "))+'</strong>'+(r.anos_disponiveis!=null?'<span>Histórico: '+esc(r.anos_disponiveis)+' exercícios</span>':'')+(r.campos_ausentes?.length?'<span>Dados faltantes: '+esc(printable(r.campos_ausentes))+'</span>':'')+'<span>'+esc(r.observacao||"")+'</span>';
     $("#method-cards").append(card);
-    let base={},formula="",calculate=null,body="",key=r.metodo.toLowerCase(),dcfResult=null,dcfDefaults=null;
+    let base={},formula="",calculate=null,body="",key=r.metodo.toLowerCase(),dcfResult=null,dcfDefaults=null,renderResultado=null;
     const numStr=(v,d=2)=>v==null||!Number.isFinite(Number(v))?"":Number(v).toFixed(d);
     const lpa=latest("LPA"),vpa=lpa&&series("VPA").find(x=>x.periodo_fim===lpa.periodo_fim),dpa=latest("DPA"),payout=latest("PAYOUT"),growthHistorical=latest("CRESCIMENTO_LPA_5A");
     if(r.metodo==="GRAHAM"&&lpa&&vpa&&Number(lpa.valor)>0&&Number(vpa.valor)>0){
@@ -100,8 +101,42 @@ async function searchMethods(e){
     }else if(r.metodo==="LUCRO_PROJETADO"&&series("LPA").length>=2){
       const lpas=series("LPA").slice(-5),positive=lpas.filter(x=>Number(x.valor)>0),baseLpa=lpas.length===5?lpas.reduce((s,x)=>s+Number(x.valor),0)/5:null;const histGrowth=positive.length>=2?((Number(positive.at(-1).valor)/Number(positive[0].valor))**(1/Math.max(1,new Date(positive.at(-1).periodo_fim).getUTCFullYear()-new Date(positive[0].periodo_fim).getUTCFullYear()))-1)*100:null;
       if(baseLpa>0){base={periodos:lpas.length,lpa_medio_5a:baseLpa,lpa_historico:lpas.map(x=>({periodo:x.periodo_fim,lpa:Number(x.valor)}))};formula="LPA projetado × P/L escolhido ou DPA projetado ÷ yield desejado";body='<p>Base: média do LPA dos cinco exercícios, incluindo anos negativos. Crescimento histórico observado: '+(Number.isFinite(histGrowth)?fmt.format(histGrowth)+'%':'indisponível')+'.</p>'+presets("growth",[5,10,15])+input("growth","Crescimento anual projetado (%)","",-99,200)+input("years","Prazo da projeção (anos)",5,1,20,1)+input("pe","P/L escolhido para o preço-teto",10,0,100,0.1)+input("payout","Payout projetado (%)",payout?fmt.format(Number(payout.valor)*100):"",0,300)+input("yield","Yield desejado para preço-teto por dividendos (%)","",0,100)+'<label>Base do preço-teto<select data-param="basis"><option value="earnings">Lucro projetado × P/L</option><option value="dividend">DPA projetado ÷ yield desejado</option></select></label><p class="projected-dividend"></p><p>O DPA projetado usa LPA projetado × payout. Se preferir, substitua o payout histórico por uma premissa sua.</p>';calculate=v=>{if(v.years<1||v.payout<0)return null;const projected=baseLpa*(1+v.growth/100)**v.years,dpaProjected=projected*v.payout/100;if(v.basis==="dividend")return v.yield>0?dpaProjected/(v.yield/100):null;return v.pe>0?projected*v.pe:null;};base.provento_historico=payout?Number(payout.valor):null;}
-    }else if(r.metodo==="PETER_LYNCH_PEG"&&lpa&&Number(lpa.valor)>0){
-      base={period:lpa.periodo_fim,lpa:Number(lpa.valor),crescimento_historico:growthHistorical?Number(growthHistorical.valor)*100:null};formula="LPA × crescimento esperado (%) ÷ PEG desejado";body=presets("growth",[5,10,15,20,25])+input("growth","Crescimento anual esperado (%)","",0,200)+input("peg","PEG desejado",1,0.1,10,0.1)+"<p>O crescimento é uma premissa editável; o histórico aparece como referência, não como previsão.</p>";calculate=v=>v.growth>0&&v.peg>0?base.lpa*v.growth/v.peg:null;
+    }else if(r.metodo==="PETER_LYNCH_PEG"){
+      // Peter Lynch do Ward (auditoria 08/12/2026, §6.5 — SANB4): o
+      // resultado principal é o ÍNDICE (P/L ÷ crescimento projetado) com
+      // a classificação (Barato < 1, Justo 1–2, Caro > 2) e o DY 12m
+      // visível. O P/L é o da cotação quando existe (o mesmo P/L da
+      // ficha); sem ele, usa preço ÷ LPA anual. O preço pelo PEG
+      // desejado continua como referência secundária — é ele que
+      // alimenta margem e salvamento. Sem LPA, o índice continua
+      // disponível e só o preço fica indisponível.
+      const lpaAnual=lpa&&Number(lpa.valor)>0?Number(lpa.valor):null;
+      const lpaCotacao=asset?.lpa!=null&&Number(asset.lpa)>0?Number(asset.lpa):null;
+      const lpaEfetivo=lpaAnual??lpaCotacao;
+      const plCotacao=asset?.pl!=null&&Number(asset.pl)>0?Number(asset.pl):null;
+      const precoAtual=asset?.price!=null&&Number(asset.price)>0?Number(asset.price):null;
+      const plEfetivo=plCotacao??(lpaAnual&&precoAtual?precoAtual/lpaAnual:null);
+      const dy12m=asset?.dy!=null&&Number.isFinite(Number(asset.dy))?Number(asset.dy)*100:null;
+      if(plEfetivo){
+        const crescimentoPadrao=growthSuggested!=null?growthSuggested:(growthHistorical?Number(growthHistorical.valor)*100:null);
+        base={period:lpa?.periodo_fim||"cotação 12m",lpa:lpaEfetivo,pl:plEfetivo,dy12m,crescimento_historico:growthHistorical?Number(growthHistorical.valor)*100:null,lpa_fonte:lpaAnual?"anual":"cotação 12m",pl_fonte:plCotacao?"cotação":"preço ÷ LPA anual"};
+        formula="Índice PEG = P/L ÷ crescimento projetado";
+        body=presets("growth",[3,5,10,15,20])+input("growth","Crescimento anual projetado (%)",crescimentoPadrao!=null?numStr(crescimentoPadrao):"",0,200)+input("peg","PEG desejado",1,0.1,10,0.1)
+          +'<p class="lynch-result"></p>'
+          +"<p>O crescimento é uma premissa editável; o sugerido é ROE × (1 − payout), como no DCF. O DY 12m e o P/L vêm da cotação; sem P/L na cotação, usa preço ÷ LPA anual.</p>";
+        calculate=v=>precoPorPeg({lpa:lpaEfetivo,crescimentoPercent:v.growth,pegDesejado:v.peg});
+        renderResultado=(box,c)=>{
+          const out=box.querySelector(".lynch-result"),v=params();
+          const lynch=Number.isFinite(v.growth)&&v.growth>0?calcularLynch({pl:base.pl,crescimentoPercent:v.growth,dy12mPercent:base.dy12m}):null;
+          const dyTxt=base.dy12m!=null?fmt.format(base.dy12m)+"%":"N/D";
+          if(!lynch)out.textContent="Preencha um crescimento projetado válido para ver o índice.";
+          else out.innerHTML="Índice PEG: <strong>"+fmt.format(lynch.indice)+" — "+esc(lynch.classificacao)+"</strong> • P/L "+fmt.format(base.pl)+" ("+esc(base.pl_fonte)+") ÷ crescimento "+fmt.format(v.growth)+"% • DY 12m "+dyTxt;
+          const pegTxt=Number.isFinite(v.peg)&&v.peg>0?fmt.format(v.peg):"—";
+          box.querySelector(".ceiling").textContent=c
+            ?"Preço pelo PEG "+pegTxt+": "+money.format(c.fair)+" • Preço com margem: "+money.format(c.ceiling)
+            :(base.lpa==null?"Preço pelo PEG indisponível: sem LPA (anual ou 12m) no Neon. O índice acima não depende do LPA.":"Preencha premissas válidas para ver o preço.");
+        };
+      }
     }else if(r.metodo==="MULTIPLOS_PARES"&&lpa&&vpa&&Number(lpa.valor)>0&&Number(vpa.valor)>0){
       base={period:lpa.periodo_fim,lpa:Number(lpa.valor),vpa:Number(vpa.valor)};formula="média de (LPA × P/L comparável) e (VPA × P/VP comparável)";body+="<p>Informe os múltiplos de empresas do mesmo setor. Comparação automática de pares ainda depende de completar o catálogo setorial.</p>"+input("pe","P/L de referência do setor","",0,100,0.1)+input("pb","P/VP de referência do setor","",0,50,0.1);calculate=v=>v.pe>0&&v.pb>0?(base.lpa*v.pe+base.vpa*v.pb)/2:null;
     }else if(r.metodo==="FLUXO_CAIXA_DESCONTADO"&&llSeries.length){
@@ -137,7 +172,7 @@ async function searchMethods(e){
     const box=document.createElement("div");box.innerHTML='<p>Base: '+esc(base.period||base.periodos+' exercícios')+' • '+esc(formula)+'</p>'+body+presets("margin",[0,10,20,30])+input("margin","Margem de segurança (%)",0,0,99)+ '<p class="ceiling"></p><button class="secondary" type="button">Salvar premissas e preço</button><p class="message" role="status"></p>';card.append(box);
     const params=()=>Object.fromEntries([...box.querySelectorAll("[data-param]")].map(el=>[el.dataset.param,el.tagName==="SELECT"?(el.value.trim()!==""&&Number.isFinite(Number(el.value))?Number(el.value):el.value):el.value.trim()===""?NaN:Number(el.value)]));
     const calc=()=>{const v=params(),needsDividend=key==="lucro_projetado"&&v.basis==="dividend";if(Object.entries(v).some(([k,x])=>k==="basis"||(k==="yield"&&!needsDividend)||(k==="pe"&&needsDividend)?false:!Number.isFinite(x))||v.margin<0||v.margin>99)return null;const fair=calculate(v);return Number.isFinite(fair)&&fair>0?{fair,ceiling:fair*(1-v.margin/100),v}:null;};
-    const update=()=>{const c=calc();box.querySelector(".ceiling").textContent=c?"Valor de referência: "+money.format(c.fair)+" • Preço com margem: "+money.format(c.ceiling):"Preencha premissas válidas para ver o resultado.";box.querySelector("button[type=button]:not([data-preset])").disabled=!c;const dividend=box.querySelector(".projected-dividend");if(dividend){const v=params(), projected=base.lpa_medio_5a*(1+v.growth/100)**v.years,dpaProjected=projected*v.payout/100,yieldCeiling=Number.isFinite(v.yield)&&v.yield>0?dpaProjected/(v.yield/100):null;dividend.textContent=Number.isFinite(projected)&&Number.isFinite(v.payout)?"LPA projetado: "+money.format(projected)+" • DPA projetado: "+money.format(dpaProjected)+(yieldCeiling?" • Preço-teto por yield: "+money.format(yieldCeiling):""):"";}};
+    const update=()=>{const c=calc();if(renderResultado)renderResultado(box,c);else box.querySelector(".ceiling").textContent=c?"Valor de referência: "+money.format(c.fair)+" • Preço com margem: "+money.format(c.ceiling):"Preencha premissas válidas para ver o resultado.";box.querySelector("button[type=button]:not([data-preset])").disabled=!c;const dividend=box.querySelector(".projected-dividend");if(dividend){const v=params(), projected=base.lpa_medio_5a*(1+v.growth/100)**v.years,dpaProjected=projected*v.payout/100,yieldCeiling=Number.isFinite(v.yield)&&v.yield>0?dpaProjected/(v.yield/100):null;dividend.textContent=Number.isFinite(projected)&&Number.isFinite(v.payout)?"LPA projetado: "+money.format(projected)+" • DPA projetado: "+money.format(dpaProjected)+(yieldCeiling?" • Preço-teto por yield: "+money.format(yieldCeiling):""):"";}};
     box.querySelectorAll("input,select").forEach(el=>{el.oninput=update;el.onchange=update;});box.querySelectorAll("[data-preset]").forEach(button=>button.onclick=()=>{const field=box.querySelector('[data-param="'+button.dataset.preset+'"]');if(field){field.value=button.dataset.value;update();}});update();
     box.querySelector("button[type=button]:not([data-preset])").onclick=async()=>{const c=calc();if(!c)return;try{await actions.saveValuation(p,key,c.ceiling,{formula,...base,...c.v});box.querySelector(".message").textContent="Premissas e valor salvos.";}catch{box.querySelector(".message").textContent="Não foi possível salvar. Verifique se a migração de valuation foi aplicada.";}};
     if(key==="fluxo_caixa_descontado"){
