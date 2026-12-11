@@ -176,5 +176,28 @@ class TestCatalogoAtivos(unittest.TestCase):
         self.assertNotIn("06164253000187", self.sql)
 
 
+PROVENTOS = "20261210_proventos.sql"
+
+
+class TestProventosMigration(unittest.TestCase):
+    def setUp(self):
+        self.sql = _texto(MIGRATIONS / PROVENTOS)
+
+    def test_proventos_usa_drop_create_e_nao_replace(self):
+        # Trava o defeito da aplicação em 10/12/2026: produção já tinha
+        # uma view carteira_api.proventos de 10 colunas; a nova tem 12
+        # (renomeia classe → asset_type, insere nome, reordena).
+        # CREATE OR REPLACE VIEW não permite renomear/reordenar/inserir
+        # colunas no meio — falhou com 42P16. O DROP tem que vir antes
+        # do CREATE.
+        self.assertNotIn(
+            "CREATE OR REPLACE VIEW carteira_api.proventos",
+            self.sql)
+        drop = self.sql.find("DROP VIEW IF EXISTS carteira_api.proventos;")
+        create = self.sql.find("CREATE VIEW carteira_api.proventos AS")
+        self.assertGreater(drop, -1)
+        self.assertGreater(create, drop)
+
+
 if __name__ == "__main__":
     unittest.main()
