@@ -18,9 +18,11 @@ jobs:
       - run: node --input-type=module --check < assets/proventos.js
       - run: node --check assets/theme.js
       - run: node --input-type=module --check < assets/coverage.js
+      - run: node --input-type=module --check < assets/lynch.js
       - run: node tests/test_logo_raiz.mjs
       - run: node tests/test_dcf.mjs
       - run: node tests/test_coverage.mjs
+      - run: node tests/test_lynch.mjs
       - run: node tests/test_asset_indicators.mjs
       - run: node tests/test_proventos.mjs
       - run: node tests/test_neon_income.mjs
