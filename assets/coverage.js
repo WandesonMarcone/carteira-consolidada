@@ -27,6 +27,10 @@ export const METODOS_VALUATION = {
 
 const chave = value => String(value ?? "").toUpperCase();
 const numero = value => {
+  // Number(null) é 0 — sem este guarda, uma linha com valor nulo no Neon
+  // contaria como zero e, pior, como presente (ex.: ROE nulo dado como
+  // existente no DCF).
+  if (value == null || value === "") return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
 };
