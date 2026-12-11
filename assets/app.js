@@ -1,4 +1,5 @@
 import { setupWorkspace, renderWorkspace, resetWorkspace } from "./workspace.js";
+import { avaliarCobertura } from "./coverage.js";
 import { mapProventoRow, resumoCobertura } from "./proventos.js";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -174,7 +175,22 @@ async function neonRequest(path){
     const rows=await neonRows("proventos",{select:"*",ticker:"eq."+ticker,asset_type:"eq."+(catalogTypes[assetType]||assetType),order:"data_ex.desc",limit:1000,"data_ex":"gte."+cutoff.toISOString().slice(0,10)});
     return {data:rows.map(mapProventoRow).filter(Boolean)};
   }
-  if(parts[4]==="coverage"){return {data:[]};}
+  if(parts[4]==="coverage"){
+    // Cobertura real dos métodos (ações): calculada a partir dos dados
+    // que o Neon de fato devolve para o ticker — fundamentos,
+    // indicadores_valuation e a cotação mais recente — em vez da lista
+    // vazia fixa que marcava tudo como "SIMULAÇÃO" e nunca bloqueava
+    // um método por falta de dados. Outras classes não têm métodos de
+    // valuation nesta Carteira.
+    if(assetType!=="stock")return {data:[]};
+    const [facts,derived,quotes]=await Promise.all([
+      neonRows("fundamentos",{select:"*",ticker:"eq."+ticker,order:"periodo_fim.desc",limit:2000}),
+      neonRows("indicadores_valuation",{select:"*",ticker:"eq."+ticker,order:"periodo_fim.desc",limit:1000}),
+      neonRows("cotacoes_acoes",{select:"*",ticker:"eq."+ticker,order:"data_referencia.desc",limit:1}),
+    ]);
+    const quote=quotes[0]||{};
+    return {data:avaliarCobertura({derived,facts,price:quote.preco??quote.fechamento,pl:quote.pl})};
+  }
   throw new Error("Endpoint de ativo não mapeado na Neon: "+path);
 }
 const api = async path => {
