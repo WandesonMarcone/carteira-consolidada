@@ -21,6 +21,8 @@ jobs:
       - run: node --input-type=module --check < assets/lynch.js
       - run: node --input-type=module --check < assets/preco_teto.js
       - run: node tests/test_logo_raiz.mjs
+      - run: node tests/test_catalog.mjs
+      - run: node tests/test_classificacao_fii.mjs
       - run: node tests/test_dcf.mjs
       - run: node tests/test_coverage.mjs
       - run: node tests/test_lynch.mjs
