@@ -1,7 +1,13 @@
 import { setupWorkspace, renderWorkspace, resetWorkspace } from "./workspace.js";
 import { avaliarCobertura } from "./coverage.js";
 import { mapProventoRow, resumoCobertura } from "./proventos.js";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+// Versao EXATA pinada (auditoria 15/12/2026, item h): "@2" flutuante
+// trocava a biblioteca de auth sozinho a cada release 2.x do Supabase,
+// sem revisao. 2.120.1 e a versao que "@2" resolvia em 15/12/2026, entao
+// pinar nao muda comportamento; atualizar passa a ser PR revisada.
+// SRI nao se aplica: import de modulo nao aceita integrity e o esm.sh
+// varia os bytes por User-Agent (Vary: User-Agent).
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.120.1";
 
 const config = window.CARTEIRA_CONFIG;
 const supabase = createClient(config.supabaseUrl, config.supabasePublishableKey);
